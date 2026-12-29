@@ -530,7 +530,7 @@ function preset(found=null){
  if(!stream||!original.width||!data[y.value])return alert('Сначала выберите окно игры и загрузите курсы.')
  const w=original.width,h=original.height,p=ctx(original).getImageData(0,0,w,h).data
  const fit=found||locate(p,w,h)
- if(!fit||fit.best>33||fit.errors.filter(n=>n<37).length<18)return alert('Сетка не найдена. Откройте вкладку с валютой, уберите подсказки, нажмите «Обновить кадр» и повторите.')
+ if(!fit||(!fit.marks&&(fit.best>33||fit.errors.filter(n=>n<37).length<18)))return alert('Сетка не найдена. Откройте вкладку с валютой, уберите подсказки, нажмите «Обновить кадр» и повторите.')
  const {a,b,c,errors}=fit
  const rows=pattern.map(([x,y,key],i)=>{
  const id=errors[i]<39&&key!=='?'?key:''
@@ -821,22 +821,22 @@ function ratesHUD(){
  else sum+=r.n*data[r.id][1]/base[1]
  continue
  }
- const quote=r.empty&&base&&data[slotId(r)]
- let label=quote?'~'+Number((quote[1]/base[1]).toPrecision(3))+' '+unit:''
+ // Blank labels preserve the panel anchor even on an entirely empty page.
+ let label=''
  if(!r.empty){
  count++
  const rate=data[r.detected]
  if(!base||!rate||r.n==null){missing++;label=r.id==='greater-chaos-orb'?(!r.detected?'? значок':!rate||!base?'? курс':'? цифра'):'?'}
  else{
  const v=r.n*rate[1]/base[1];sum+=v
- label=(pinned(r)?'*':'')+Number(v.toPrecision(3))+' '+unit
+ label=v<0.01?'0':(pinned(r)?'*':'')+Number(v.toPrecision(3))+' '+unit
  leaders.push([v,rate[0],String(r.n),label])
  }
  }
  cells.push([...r.cell,label])
  }
  }
- const value=!base?'Нет цен':missing&&missing===count?'—':(missing?'≈ ':'')+Number(sum.toPrecision(5))+' '+unit
+ const value=!base?'Нет цен':missing&&missing===count?'—':(missing?'≈ ':'')+Number((sum<0.01?0:sum).toPrecision(5))+' '+unit
  const info={title:tab?.gridPreset===true?'Валюта':tab?.name||'Тайник',league:l.value,count,missing,value,leaders:leaders.sort((a,b)=>b[0]-a[0]).slice(0,6)}
  return {cells,info,anchor:panelAnchor(tab),summary:(tab?.rows.some(pinned)?'* ':'')+(tab?.name||'').slice(0,10)+'   ·   '+count+' ст.   ·   ? '+missing+'   ·   '+value,unit:'⇄ '+(unit||'Div')}
 }
@@ -866,8 +866,8 @@ function render(){
  if(!r.empty&&(!price||!base))noRate++
  const reason=[r.n==null?'нет числа':'',r.cell&&!r.detected?'нет привязки':!price||!base?'нет курса':''].filter(Boolean).join(', ')
  const title=r.cell?r.title:r.name
- const each=r.empty&&base&&data[slotId(r)]
- const line=(pinned(r)?'Вручную · '+r.manualCount+' шт. · ':'')+(r.empty?(each?each[0]+' · пусто · за 1 шт. '+fmt(each[1]/base[1]):'Пусто'):v==null?reason+' · '+(r.n==null?'':r.n+' × ')+title:(auto&&!r.box?'Вручную · ':'')+r.n+' × '+title+' ≈ '+fmt(v))
+ const each=r.empty&&data[slotId(r)]
+ const line=(pinned(r)?'Вручную · '+r.manualCount+' шт. · ':'')+(r.empty?(each?each[0]+' · пусто':'Пусто'):v==null?reason+' · '+(r.n==null?'':r.n+' × ')+title:(auto&&!r.box?'Вручную · ':'')+r.n+' × '+title+' ≈ '+fmt(v<0.01?0:v))
  if(v==null)warnings.push(line);else lines.push(line)
  const p=document.createElement('p');p.textContent=(i+1)+'. '+line+' ';rows.append(p)
  if(r.cell&&!auto){
@@ -899,7 +899,7 @@ function render(){
  btn('×',()=>{tab.rows.splice(i,1);version++;drawCells();persist();calc()})
  })
  const filled=tab.rows.filter(r=>!r.empty).length
- const total=!base?'Нет курсов':!filled?'Нет стаков':missing===filled?'Нет оценки':(missing?'Часть ≈ ':'≈ ')+fmt(sum)+' '+base[0]
+ const total=!base?'Нет курсов':!filled?'Нет стаков':missing===filled?'Нет оценки':(missing?'Часть ≈ ':'≈ ')+fmt(sum<0.01?0:sum)+' '+base[0]
  const info=missing?[unknown?'Без числа: '+unknown:'',noRate?'Без курса: '+noRate:''].filter(Boolean).join(' · '):filled+' стаков'
  const hint=!base?'Обновите цены в меню ромба':!tab.rows.length?'Добавьте стаки в браузере':auto&&!tab.rows.some(r=>r.box)?'Отметьте области чисел':missing?'Пропуски исключены из суммы':''
  el('total').textContent=[total,info,hint].filter(Boolean).join(' · ')
@@ -1032,13 +1032,112 @@ frame.onpointerup=e=>{
  target=null;version++;persist();calc();el('mode').textContent='Область сохранена'
 }
 let lastDiscovery=0,lastPattern=''
+// PoE draws a bright outer rim followed by a dark inset on each socket.
+// Match edges across the whole page, independently of item art and counts.
+function socketFit(p,w,h,layout,n,kind){
+ const prior=lastSockets?.kind===kind?lastSockets:null
+ const points=layout.slice(0,kind==='fragments'?15:n)
+ let best=0,fit
+ for(const z of new Set([1,h/1080])){
+ if(z<.85||z>1.3)continue
+ const offsets=points.map(([x,y])=>[Math.round(x*z),Math.round(y*z)])
+ const radius=Math.round(28*z)
+ function edge(i,d){
+ const v=p[i+1]-p[i+d+1]
+ return v>32&&p[i+d+1]<38?1:0
+ }
+ const minX=Math.max(-20,-Math.min(...offsets.map(r=>r[0]))+radius+2)
+ const maxX=Math.min(80,w-Math.max(...offsets.map(r=>r[0]))-radius-2)
+ const minY=Math.max(-50,-Math.min(...offsets.map(r=>r[1]))+radius+2)
+ const maxY=Math.min(320,h-Math.max(...offsets.map(r=>r[1]))-radius-2)
+ function measure(a,b){
+ let hits=0
+ for(let j=0;j<offsets.length;j++){
+ const [x,y]=offsets[j],i=4*((y+b)*w+x+a)
+ const x0=i-radius*4,y0=i-radius*4*w
+ hits+=edge(x0,4)||edge(x0-4,4)||edge(x0+4,4)
+ hits+=edge(y0,4*w)||edge(y0-4*w,4*w)||edge(y0+4*w,4*w)
+ if(hits+2*(offsets.length-j-1)<Math.max(best,.58)*2*offsets.length)break
+ }
+ const score=hits/(2*offsets.length)
+ return score
+ }
+ if(prior?.c===z&&prior.a>=minX&&prior.a<=maxX&&prior.b>=minY&&prior.b<=maxY&&measure(prior.a,prior.b)>=.58)return prior
+ for(let b=minY;b<=maxY;b++)for(let a=minX;a<=maxX;a++){
+ const score=measure(a,b)
+ if(score>=.58&&score>best){best=score;fit={a,b,c:z,best:score}}
+ }
+ }
+ return fit
+}
+let lastSockets=null
+function alignPage(page,fit,w,h,layout,n){
+ const {a,b,c:z}=fit
+ let moved=false
+ const rect=(x,y,W,H)=>[(a+(x-W/2)*z)/w,(b+(y-H/2)*z)/h,W*z/w,H*z/h]
+ for(const r of page.rows){
+ if(!layout[r.slot]||!r.cell)continue
+ const [x,y]=layout[r.slot],old=r.cell,big=page.gridPreset==='fragments'&&r.slot>=15
+ const next=rect(x,y,big?106:54,big&&r.slot!==19?106:54)
+ if(next.some((v,i)=>Math.abs(v-old[i])*(i%2?h:w)>.5))moved=true
+ if(r.box&&old[2]&&old[3])r.box=r.box.map((v,k)=>k<2?next[k]+(v-old[k])*next[k+2]/old[k+2]:v*next[k]/old[k])
+ r.cell=next
+ }
+ for(const [j,ref] of (page.refs||[]).entries()){
+ const point=layout[n+j]
+ if(point)ref.box=rect(point[0],point[1],32,24)
+ }
+ if(moved)lastScan=0
+}
+function matchSockets(p,w,h,saved,frameSource){
+ const candidates=saved.map((v,i)=>[v.gridPreset,i]).filter(([k])=>k&&!runePages.includes(k))
+ candidates.sort(([k],[t])=>Number(t===lastSockets?.kind)-Number(k===lastSockets?.kind))
+ if(frameSource&&data[y.value]&&!reading){
+ for(const k of [true,'fragments','abyss',...Object.keys(extras)]){
+ if(!runePages.includes(k)&&!candidates.some(([kind])=>kind===k))candidates.push([k,-1])
+ }
+ }
+ for(const [kind,i] of candidates){
+ const extra=extras[kind]
+ const layout=kind===true?pattern:kind==='abyss'?apattern:kind==='fragments'?fragmentPattern:extra?.layout
+ if(!layout)continue
+ const n=extra?.n??(kind===true?49:kind==='abyss'?21:20)
+ const fit=socketFit(p,w,h,layout,n,kind)
+ if(!fit)continue
+ if(i<0){
+ // New page: only assign icons that also match the reference image.
+ fit.errors=layout.map(([cx,cy,,samples])=>{
+ let err=0
+ for(let j=0;j<samples.length;j++){
+ const u=Math.round(fit.a+(cx+j%7*5-15)*fit.c),v=Math.round(fit.b+(cy+Math.floor(j/7)*5-10)*fit.c)
+ if(u<0||u>=w||v<0||v>=h)return 999
+ for(let k=0;k<3;k++)err+=Math.abs(p[(v*w+u)*4+k]-samples[j][k])
+ }
+ return samples.length?err/(3*samples.length):999
+ })
+ if(fit.errors.slice(0,n).filter(d=>d<37).length<Math.min(10,n/2))continue
+ original.width=w;original.height=h;ctx(original).drawImage(frameSource,0,0)
+ frame.width=w;frame.height=h
+ const idx=saved.length
+ fit.marks=true
+ if(kind===true)preset(fit)
+ else specialSetup(extra?kind:kind==='abyss',fit)
+ if(saved.length>idx)return idx
+ continue
+ }
+ alignPage(saved[i],fit,w,h,layout,n)
+ lastSockets={kind,...fit}
+ return i
+ }
+ return -1
+}
 function discover(c,force){
  const saved=book[l.value]
  if(!data[y.value]||reading||!saved)return -1
- const todo=[true,'fragments','abyss',...Object.keys(extras)].filter(kind=>!runePages.includes(kind)&&(kind===true||!saved.some(v=>v.gridPreset===kind)))
+ const todo=[true,'fragments','abyss',...Object.keys(extras)].filter(kind=>!runePages.includes(kind))
  if(!todo.length&&!saved.some(v=>v.gridPreset==='ritual'))return -1
  const time=Date.now()
- if(!force&&time-lastDiscovery<3200)return -1
+ if(!force&&time-lastDiscovery<1000)return -1
  lastDiscovery=time
  const w=c.width,h=c.height,p=ctx(c).getImageData(0,0,w,h).data
  let fingerprint=''
@@ -1077,16 +1176,9 @@ function discover(c,force){
  if(currency&&fit.errors.filter(e=>e<37).length<18)continue
  original.width=w;original.height=h;ctx(original).drawImage(c,0,0)
  frame.width=w;frame.height=h
- const existing=saved.findIndex(v=>v.gridPreset===true)
- if(currency&&existing>=0){
- const {a,b,c:z}=fit
- for(const r of saved[existing].rows){
- if(!pattern[r.slot]||!r.cell)continue
- const [x,y]=pattern[r.slot],old=r.cell
- const next=[(a+z*(x-27))/w,(b+z*(y-27))/h,54*z/w,54*z/h]
- if(r.box)r.box=r.box.map((v,k)=>k<2?next[k]+(v-old[k])*next[k+2]/old[k+2]:v*next[k]/old[k])
- r.cell=next
- }
+ const existing=saved.findIndex(v=>v.gridPreset===kind)
+ if(existing>=0){
+ alignPage(saved[existing],fit,w,h,layout,n)
  return existing
  }
  const i=saved.length
@@ -1125,7 +1217,7 @@ function stashOpen(c){
 }
 function clearStash(){
  if(!matched&&!previous)return
- version++;matched=false;previous='';lastDiscovery=0
+ version++;matched=false;previous='';lastDiscovery=0;lastPattern='';lastSockets=null
  post({hide:true,cells:[],summary:'',unit:'',status:rateStatus}).catch(error)
  notice.textContent='Жду открытия тайника'
 }
@@ -1134,8 +1226,10 @@ async function scan(force=false){
  if(stream!==nativeStream&&(!vid.videoWidth||!vid.videoHeight)){notice.textContent='Захват приостановлен. Заново выберите окно.';return}
  const c=canvas();capture(c)
  if(!stashOpen(c)){clearStash();return}
- const header=runeHeader(ctx(c).getImageData(0,0,c.width,c.height).data,c.width,c.height)
- let scores=header?[[0,selectRune(c,header)]]:book[l.value].map((v,i)=>{
+ const pixels=ctx(c).getImageData(0,0,c.width,c.height).data
+ const header=runeHeader(pixels,c.width,c.height)
+ const aligned=header?selectRune(c,header):matchSockets(pixels,c.width,c.height,book[l.value],c)
+ let scores=aligned>=0?[[0,aligned]]:book[l.value].map((v,i)=>{
  if(v.gridPreset)return [gridScore(c,v),i]
  if(!v.sig||!v.rows.length)return [999,i]
  const sig=stamp(c,v.box)
@@ -1243,7 +1337,7 @@ function calculate(){
  const unit=data[y.value][0],rate=data[x.value][1]/data[y.value][1],manual=m.value.trim(),price=manual?Number(manual.replace(',','.')):rate
  if(!Number.isSafeInteger(+q.value)||+q.value<1){u.textContent='Введите целое количество больше нуля';return}
  if(!(price>0&&Number.isFinite(price*q.value))){u.textContent='Введите положительную цену';return}
- t.textContent='≈ '+fmt(q.value*price)+' '+unit
+ t.textContent='≈ '+fmt(q.value*price<0.01?0:q.value*price)+' '+unit
  u.textContent=q.value+' × '+fmt(price)+' '+unit+(manual?' · вручную. Рынок ≈ '+fmt(rate)+' '+unit+' за шт.':' · poe.ninja')
 }
 async function get(path){let r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error();return r.json()}

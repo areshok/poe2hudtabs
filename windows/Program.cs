@@ -127,7 +127,7 @@ partial class Settings:Form{
   Add(new Button(),466,2,102,32,"Сводка",bar).Click+=(s,e)=>{expanded=!expanded;ShowDetails();};
   Add(detailTitle,14,8,333,32,"",details).ForeColor=gold;
   Add(new Button(),350,7,32,32,"×",details).Click+=(s,e)=>{expanded=false;ShowDetails();};
-  Add(new Label(),14,44,355,25,"Дорогие стаки    ·    ~ цена за штуку",details).ForeColor=dim;
+  Add(new Label(),14,44,355,25,"Дорогие стаки    ·    0 — меньше 0,01",details).ForeColor=dim;
   for(int i=0;i<top.Length;i++)Add(top[i],14,72+i*30,366,29,"",details).AutoEllipsis=true;
   Add(detailTime,14,258,365,31,"",details).ForeColor=gold;
   hints.SetToolTip(scanBar,"Пересчитать сейчас без интернета. Автоматически раз в минуту.");
@@ -280,20 +280,15 @@ partial class Settings:Form{
   string suffix=shortNames[unit.SelectedIndex];
   int unknown=0,missingId=0,missingCount=0,missingRate=0;double sum=0;var updated=new List<(Item item,string value)>();
   var occupied=stash.Items.Where(i=>!i.Empty).ToList();
-  foreach(var i in stash.Items){
-   if(i.Empty){
-    if(denominator>0&&rates.Items.TryGetValue(i.Id,out var each))
-     updated.Add((i,"~"+(each.Price/denominator).ToString("G3",CultureInfo.InvariantCulture)+" "+suffix));
-    continue;
-   }
+  foreach(var i in occupied){
    string text="?";
    if(i.Count.HasValue&&denominator>0&&rates.Items.TryGetValue(i.Id,out var q)){
     double amount=i.Count.Value*q.Price/denominator;
-    text=amount.ToString("G3",CultureInfo.InvariantCulture)+" "+suffix;sum+=amount;
+    text=PriceLabel.Format(amount,suffix);sum+=amount;
    }else{unknown++;if(i.Id=="?")missingId++;else if(i.Count==null)missingCount++;else missingRate++;}
    updated.Add((i,text));
   }
-  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+sum.ToString("G5")+" "+suffix;
+  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+PriceLabel.Format(sum,suffix,"G5");
   summary.Text=$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
   game.Text=summary.Text;
   feedback.Text=$"Пропуски  ·  значок {missingId}   ·   число {missingCount}   ·   курс {missingRate}";
@@ -303,7 +298,7 @@ partial class Settings:Form{
   var leaders=occupied.Where(i=>i.Count.HasValue&&denominator>0&&rates.Items.ContainsKey(i.Id))
     .Select(i=>(price:rates.Items[i.Id].Price*i.Count.Value/denominator,title:rates.Items[i.Id].Title,count:i.Count.Value))
     .OrderByDescending(v=>v.price).Take(6).ToArray();
-  for(int i=0;i<top.Length;i++)top[i].Text=i<leaders.Length?$"{leaders[i].price:G3} {suffix}    ·    {leaders[i].count} × {leaders[i].title}":i==0?"Нет оценённых стаков":"";
+  for(int i=0;i<top.Length;i++)top[i].Text=i<leaders.Length?$"{PriceLabel.Format(leaders[i].price,suffix)}    ·    {leaders[i].count} × {leaders[i].title}":i==0?"Нет оценённых стаков":"";
   detailTime.Text=rates==null?"Обновите цены":$"Курсы {rates.Time:dd.MM HH:mm}     ·     {total}";
   detailRect=new Rectangle(box.X+Math.Clamp(stash.Left+420,0,Math.Max(0,box.Width-392)),box.Y+Math.Clamp(stash.Bottom-340,0,Math.Max(0,box.Height-300)),390,298);
   var barRect=new Rectangle(box.X+Math.Clamp(stash.Left-43,0,box.Width-570),box.Y+Math.Clamp(stash.Bottom+5,0,box.Height-36),570,36);

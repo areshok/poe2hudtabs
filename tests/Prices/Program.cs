@@ -22,3 +22,6 @@ try{
  Check(Due(PriceHistory.Read(file)));
  Console.WriteLine("Price cache tests passed");
 }finally{File.Delete(file);}
+Check(PriceLabel.Format(0.009,"Div")=="0");
+Check(PriceLabel.Format(0.01,"Div")=="0.01 Div");
+Check(PriceLabel.Format(0.009+0.009,"Div","G5")=="0.018 Div");

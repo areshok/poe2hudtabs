@@ -61,7 +61,7 @@ static void drawHUD(NSDictionary *d){
  CGFloat h=MAX(10,MIN(22,round(w*.29)));
  f.alignment=NSTextAlignmentCenter;f.drawsBackground=NO;skin(f,0x10141b,0x38332b,3);
  f.backgroundColor=[NSColor colorWithRed:.03 green:.025 blue:.02 alpha:.92];
- f.textColor=[str hasPrefix:@"~"]?rgb(0x89b0ca):[str hasPrefix:@"?"]?rgb(0xff9967):[str hasPrefix:@"*"]?rgb(0x71dfce):[NSColor colorWithRed:1 green:.92 blue:.73 alpha:1];
+ f.textColor=[str hasPrefix:@"?"]?rgb(0xff9967):[str hasPrefix:@"*"]?rgb(0x71dfce):[NSColor colorWithRed:1 green:.92 blue:.73 alpha:1];
  CGFloat size=h*.76;
  do{f.font=[NSFont boldSystemFontOfSize:size];size-=.5;}while(f.intrinsicContentSize.width>w&&size>6);
  f.frame=NSMakeRect(round(x),round(y),round(w),h);
@@ -110,7 +110,7 @@ static void drawHUD(NSDictionary *d){
  caption(card,item[3],234,y,104,12,0xffdb94).alignment=NSTextAlignmentRight;
  }
  if(!j)caption(card,@"Нет оценённых стаков",16,201,310,13,0xa2b4c9);
- caption(card,@"~  За штуку     ·     *  Введено вручную",16,36,320,11,0x71dfce);
+ caption(card,@"* Введено вручную   ·   0 — меньше 0,01",16,36,320,11,0x71dfce);
  caption(card,d[@"status"],16,12,320,12,0xa2b4c9);
  }
  }

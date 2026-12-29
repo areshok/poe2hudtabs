@@ -68,7 +68,7 @@ class PricesLayer:Layer{
    var box=new Rectangle(i.X-i.Width/2,i.Y-h,i.Width,h);
    e.Graphics.FillRectangle(Brushes.Black,box);
    using var f=new Font("Segoe UI",Math.Max(8,Math.Min(h*.76f,i.Width*1.65f/text.Length)),FontStyle.Bold,GraphicsUnit.Pixel);
-   TextRenderer.DrawText(e.Graphics,text,f,box,i.Empty?Color.LightSteelBlue:text=="?"?Color.Orange:Color.Wheat,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+   TextRenderer.DrawText(e.Graphics,text,f,box,text=="?"?Color.Orange:Color.Wheat,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
   }
  }
 }
