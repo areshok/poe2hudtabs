@@ -219,7 +219,7 @@ page=r"""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport co
 <script>
 const [l,x,y,q,m,t,u,s]='lxyqmtus'.split('').map(id=>document.getElementById(id))
 let data={},seq=0
-const fmt=n=>n.toLocaleString('ru-RU',{maximumSignificantDigits:6})
+const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:3})
 const el=id=>document.getElementById(id)
 const settings=location.pathname==='/'
 async function post(d){
@@ -810,6 +810,7 @@ function panelAnchor(v){
  const [center,base]=runePages.includes(v.gridPreset)?[320,736]:extras[v.gridPreset]?[315,extras[v.gridPreset].base]:v.gridPreset===true?[325,786]:v.gridPreset==='abyss'?[315,690]:[315,690]
  return [x+w/2+(center-cx)*w/54,y+h/2+(base-cy)*h/54]
 }
+const hudPrice=new Intl.NumberFormat('en-US',{maximumFractionDigits:3,useGrouping:false})
 function ratesHUD(){
  let cells=[],leaders=[],missing=0,count=0,sum=0
  const base=data[y.value],unit=({divine:'Div',chaos:'C',exalted:'Ex'})[y.value]||y.value.slice(0,4)
@@ -829,14 +830,14 @@ function ratesHUD(){
  if(!base||!rate||r.n==null){missing++;label=r.id==='greater-chaos-orb'?(!r.detected?'? значок':!rate||!base?'? курс':'? цифра'):'?'}
  else{
  const v=r.n*rate[1]/base[1];sum+=v
- label=v<0.01?'0':(pinned(r)?'*':'')+Number(v.toPrecision(3))+' '+unit
+ label=v<0.01?'0':(pinned(r)?'*':'')+hudPrice.format(v)+' '+unit
  leaders.push([v,rate[0],String(r.n),label])
  }
  }
  cells.push([...r.cell,label])
  }
  }
- const value=!base?'Нет цен':missing&&missing===count?'—':(missing?'≈ ':'')+Number((sum<0.01?0:sum).toPrecision(5))+' '+unit
+ const value=!base?'Нет цен':missing&&missing===count?'—':(missing?'≈ ':'')+hudPrice.format(sum<0.01?0:sum)+' '+unit
  const info={title:tab?.gridPreset===true?'Валюта':tab?.name||'Тайник',league:l.value,count,missing,value,leaders:leaders.sort((a,b)=>b[0]-a[0]).slice(0,6)}
  return {cells,info,anchor:panelAnchor(tab),summary:(tab?.rows.some(pinned)?'* ':'')+(tab?.name||'').slice(0,10)+'   ·   '+count+' ст.   ·   ? '+missing+'   ·   '+value,unit:'⇄ '+(unit||'Div')}
 }

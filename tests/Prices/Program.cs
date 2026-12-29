@@ -24,4 +24,10 @@ try{
 }finally{File.Delete(file);}
 Check(PriceLabel.Format(0.009,"Div")=="0");
 Check(PriceLabel.Format(0.01,"Div")=="0.01 Div");
-Check(PriceLabel.Format(0.009+0.009,"Div","G5")=="0.018 Div");
+Check(PriceLabel.Format(0.009+0.009,"Div")=="0.018 Div");
+Check(PriceLabel.Format(0.0208,"Div")=="0.021 Div");
+Check(PriceLabel.Format(0.0441,"Div")=="0.044 Div");
+Check(PriceLabel.Format(0.0825,"Div")=="0.083 Div");
+Check(PriceLabel.Format(0.1599,"Div")=="0.16 Div");
+Check(PriceLabel.Format(12.3456,"Div")=="12.346 Div");
+Check(PriceLabel.Format(0.9999,"Div")=="1 Div");

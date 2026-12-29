@@ -288,7 +288,7 @@ partial class Settings:Form{
    }else{unknown++;if(i.Id=="?")missingId++;else if(i.Count==null)missingCount++;else missingRate++;}
    updated.Add((i,text));
   }
-  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+PriceLabel.Format(sum,suffix,"G5");
+  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+PriceLabel.Format(sum,suffix);
   summary.Text=$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
   game.Text=summary.Text;
   feedback.Text=$"Пропуски  ·  значок {missingId}   ·   число {missingCount}   ·   курс {missingRate}";

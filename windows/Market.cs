@@ -76,6 +76,6 @@ sealed class PriceHistory{
 }
 
 static class PriceLabel{
- public static string Format(double value,string unit,string format="G3")=>
-  value<0.01?"0":value.ToString(format,System.Globalization.CultureInfo.InvariantCulture)+" "+unit;
+ public static string Format(double value,string unit)=>
+  value<0.01?"0":value.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" "+unit;
 }
