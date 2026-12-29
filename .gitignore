@@ -1,0 +1,17 @@
+.DS_Store
+dist/
+bin/
+obj/
+.tools/
+.vs/
+*.user
+.hotkey
+.league
+.tabs.json
+.tabs.tmp
+__pycache__/
+
+.prices.json
+.options.json
+.migrated
+*.tmp

@@ -1,0 +1,64 @@
+using System.Text.Json;
+using System.Net;
+record Quote(string Title,double Price);
+record Rates(Dictionary<string,Quote> Items,string Warning,DateTime Time);
+static class Market{
+ static readonly HttpClient client=new(new HttpClientHandler{AutomaticDecompression=DecompressionMethods.All}){BaseAddress=new Uri("https://poe.ninja/poe2/api/"),Timeout=TimeSpan.FromSeconds(18)};
+ static async Task<JsonElement> Get(string path){
+  using var doc=JsonDocument.Parse(await client.GetStringAsync(path));
+  return doc.RootElement.Clone();
+ }
+ public static async Task<string[]> Leagues(){
+  var d=await Get("data/index-state");
+  return d.GetProperty("economyLeagues").EnumerateArray().Where(a=>!a.TryGetProperty("isPrivate",out var p)||p.ValueKind!=JsonValueKind.True).Select(a=>a.GetProperty("name").GetString()).Append("Standard").Distinct().ToArray();
+ }
+ public static readonly string[] Categories=["Currency","Fragments","Breach","Abyss","Ritual","Verisium","Expedition","Essences","Delirium","Forgemarks","Runes","SoulCores","Idols"];
+ public static Task<Rates> Load(string league,bool fragments,bool abyss)=>Parse(cat=>Get("economy/exchange/current/overview?league="+Uri.EscapeDataString(league)+"&type="+cat),fragments,abyss);
+ public static async Task<Rates> Parse(Func<string,Task<JsonElement>> source,bool fragments=true,bool abyss=true){
+  var rates=new Dictionary<string,Quote>();var missing=new List<string>();
+  foreach(var cat in Categories){
+   if(!fragments&&(cat=="Fragments"||cat=="Breach"))continue;
+   // The fifth socketable page also uses Abyss quotes.
+   try{
+    var d=await source(cat);
+    var primary=d.GetProperty("core").GetProperty("primary").GetString();
+    var factor=cat=="Currency"?1:rates[primary].Price;
+    var lines=new Dictionary<string,double>();
+    foreach(var row in d.GetProperty("lines").EnumerateArray()){
+     if(row.TryGetProperty("primaryValue",out var val)&&val.ValueKind==JsonValueKind.Number&&val.GetDouble()>0)
+      lines[row.GetProperty("id").GetString()]=val.GetDouble()*factor;
+    }
+    if(cat=="Currency")lines[primary]=1;
+    var page=new Dictionary<string,Quote>();
+    foreach(var item in d.GetProperty("items").EnumerateArray()){
+     var id=item.GetProperty("id").GetString();
+     if(cat=="Breach"&&id!="breachstone"&&id!="breach-splinter")continue;
+
+     if(lines.TryGetValue(id,out var price))page[id]=new(item.GetProperty("name").GetString(),price);
+    }
+    if(page.Count==0)throw new Exception("Нет цен");
+    foreach(var entry in page)rates[entry.Key]=entry.Value;
+   }catch when(cat!="Currency"){missing.Add(cat);}
+  }
+  return new(rates,missing.Count>0?"Нет данных: "+string.Join(", ",missing):"",DateTime.Now);
+ }
+}
+
+sealed class PriceHistory{
+ public DateTimeOffset NextUtc {get;set;}
+ public Dictionary<string,Rates> Cache {get;set;}=new();
+ public bool Due(DateTimeOffset now)=>now>=NextUtc;
+ public void Schedule(DateTimeOffset now)=>NextUtc=now.AddHours(12);
+ public static PriceHistory Read(string file){
+  try{
+   var v=JsonSerializer.Deserialize<PriceHistory>(File.ReadAllText(file));
+   if(v?.Cache!=null&&v.Cache.Values.All(r=>r?.Items!=null))return v;
+  }catch{}
+  return new();
+ }
+ public void Write(string file){
+  Directory.CreateDirectory(Path.GetDirectoryName(file));
+  File.WriteAllText(file+".tmp",JsonSerializer.Serialize(this));
+  File.Move(file+".tmp",file,true);
+ }
+}
