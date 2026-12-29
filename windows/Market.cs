@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Net;
-record Quote(string Title,double Price);
+record Quote(string Title,double Price,double? High=null);
 record Rates(Dictionary<string,Quote> Items,string Warning,DateTime Time);
 static class Market{
  static readonly HttpClient client=new(new HttpClientHandler{AutomaticDecompression=DecompressionMethods.All}){BaseAddress=new Uri("https://poe.ninja/poe2/api/"),Timeout=TimeSpan.FromSeconds(18)};
@@ -12,8 +12,8 @@ static class Market{
   var d=await Get("data/index-state");
   return d.GetProperty("economyLeagues").EnumerateArray().Where(a=>!a.TryGetProperty("isPrivate",out var p)||p.ValueKind!=JsonValueKind.True).Select(a=>a.GetProperty("name").GetString()).Append("Standard").Distinct().ToArray();
  }
- public static readonly string[] Categories=["Currency","Fragments","Breach","Abyss","Ritual","Verisium","Expedition","Essences","Delirium","Forgemarks","Runes","SoulCores","Idols"];
- public static Task<Rates> Load(string league,bool fragments,bool abyss)=>Parse(cat=>Get("economy/exchange/current/overview?league="+Uri.EscapeDataString(league)+"&type="+cat),fragments,abyss);
+ public static readonly string[] Categories=["Currency","Fragments","Breach","Abyss","Ritual","Verisium","Expedition","Essences","Delirium","Forgemarks","Runes","SoulCores","Idols","UniqueTablets","PrecursorTablets"];
+ public static Task<Rates> Load(string league,bool fragments,bool abyss)=>Parse(cat=>Get((cat is "UniqueTablets" or "PrecursorTablets"?"economy/stash/current/item/overview?league=":"economy/exchange/current/overview?league=")+Uri.EscapeDataString(league)+"&type="+cat),fragments,abyss);
  public static async Task<Rates> Parse(Func<string,Task<JsonElement>> source,bool fragments=true,bool abyss=true){
   var rates=new Dictionary<string,Quote>();var missing=new List<string>();
   foreach(var cat in Categories){
@@ -23,6 +23,23 @@ static class Market{
     var d=await source(cat);
     var primary=d.GetProperty("core").GetProperty("primary").GetString();
     var factor=cat=="Currency"?1:rates[primary].Price;
+    if(cat is "UniqueTablets" or "PrecursorTablets"){
+     bool unique=cat=="UniqueTablets";
+     var tablets=new Dictionary<string,Quote>();
+     foreach(var row in d.GetProperty("lines").EnumerateArray()){
+      if(!row.TryGetProperty("primaryValue",out var val)||!val.TryGetDouble(out double amount)||amount<=0)continue;
+      if(!unique&&row.GetProperty("variant").GetString() is not ("Normal" or "Magic" or "Rare"))continue;
+      double price=amount*factor;
+      string key="tablet:"+row.GetProperty(unique?"detailsId":"baseType").GetString();
+      string title=row.GetProperty(unique?"name":"baseType").GetString();
+      if(unique)tablets[key]=new(title,price);
+      else if(tablets.TryGetValue(key,out var old))tablets[key]=new(title,Math.Min(price,old.Price),Math.Max(price,old.High??old.Price));
+      else tablets[key]=new(title,price,price);
+     }
+     if(tablets.Count==0)throw new Exception("Нет цен плиток");
+     foreach(var pair in tablets)rates[pair.Key]=pair.Value;
+     continue;
+    }
     var lines=new Dictionary<string,double>();
     foreach(var row in d.GetProperty("lines").EnumerateArray()){
      if(row.TryGetProperty("primaryValue",out var val)&&val.ValueKind==JsonValueKind.Number&&val.GetDouble()>0)
@@ -76,6 +93,10 @@ sealed class PriceHistory{
 }
 
 static class PriceLabel{
+ public static string Range(double low,double high,string unit){
+  string first=Format(low,unit),last=Format(high,unit);
+  return first==last?first:first.Split(' ')[0]+"–"+last;
+ }
  public static string Format(double value,string unit)=>
   value<0.01?"0":value.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" "+unit;
 }

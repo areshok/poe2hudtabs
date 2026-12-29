@@ -9,15 +9,38 @@ def fetch(path):
 def leagues():
     return [l['name'] for l in fetch('data/index-state')['economyLeagues'] if not l.get('isPrivate')]
 
+def tabletPrices(d,cat,out):
+    factor=out[d['core']['primary']][1]
+    result={}
+    for row in d['lines']:
+        value=row.get('primaryValue')
+        if not value or value<=0:continue
+        value*=factor
+        unique=cat=='UniqueTablets'
+        key='tablet:'+(row['detailsId'] if unique else row['baseType'])
+        if unique:result[key]=[row['name'],value,cat]
+        else:
+            if row.get('variant') not in ('Normal','Magic','Rare'):continue
+            item=result.setdefault(key,[row['baseType'],value,cat,value])
+            item[1]=min(item[1],value)
+            item[3]=max(item[3],value)
+    if not result:raise ValueError(cat)
+    return result
+
 def prices(name):
     from concurrent.futures import ThreadPoolExecutor
     url='economy/exchange/current/overview?league='+quote(name,safe='')+'&type='
     out={};warnings=[]
     with ThreadPoolExecutor(3) as pool:
         jobs={cat:pool.submit(fetch,url+cat) for cat in ('Currency','Fragments','Breach','Abyss','Ritual','Verisium','Expedition','Essences','Delirium','Forgemarks','Runes','SoulCores','Idols')}
+        for cat in ('UniqueTablets','PrecursorTablets'):
+            jobs[cat]=pool.submit(fetch,url.replace('exchange/current','stash/current/item')+cat)
         for cat,job in jobs.items():
             try:
                 d=job.result()
+                if cat in ('UniqueTablets','PrecursorTablets'):
+                    out.update(tabletPrices(d,cat,out))
+                    continue
                 primary=d['core']['primary']
                 factor=1 if cat=='Currency' else out[primary][1]
                 values={x['id']:x.get('primaryValue') for x in d['lines']}
@@ -815,6 +838,7 @@ function ratesHUD(){
  let cells=[],leaders=[],missing=0,count=0,sum=0
  const base=data[y.value],unit=({divine:'Div',chaos:'C',exalted:'Ex'})[y.value]||y.value.slice(0,4)
  if(auto&&matched&&tab&&!reading){
+ if(tab.tablet)return tabletHUD(tab,data,base,unit,l.value,hudPrice)
  for(const r of tab.rows){
  if(!r.cell){
  count++
@@ -851,6 +875,11 @@ el('expand').onclick=()=>el('editor').classList.toggle('large')
 
 function render(){
  const rows=el('rows');rows.replaceChildren()
+ if(tab?.tablet&&auto&&matched){
+ const report=ratesHUD()
+ el('total').textContent=report.summary
+ return [report.summary,rateStatus]
+ }
  if(auto&&!matched){
  el('total').textContent='Вкладка не распознана'
  return ['Тайник','Вкладка не распознана','Проверьте выделение заголовка']
@@ -1243,8 +1272,20 @@ async function scan(force=false){
  if(!auto||!stream||!book[l.value]||!l.value)return
  if(stream!==nativeStream&&(!vid.videoWidth||!vid.videoHeight)){notice.textContent='Захват приостановлен. Заново выберите окно.';return}
  const c=canvas();capture(c)
- if(!stashOpen(c)){clearStash();return}
  const pixels=ctx(c).getImageData(0,0,c.width,c.height).data
+ const tablet=tabletPage(pixels,c.width,c.height,tabletTemplates)
+ if(tablet){
+ if(!tablet.page||tablet.kind<0){clearStash();return}
+ const key='tablets/'+tablet.kind+'/'+tablet.page
+ if(reading||previous!==key){version++;reading=false}
+ tab=readTabletPage(pixels,c.width,c.height,tablet,tabletTemplates)
+ previous=key;matched=true;tabs.value=''
+ await post({confirmed:true})
+ if(previous===key&&matched)calc()
+ return
+ }
+ if(tab?.tablet){tab=null;clearStash()}
+ if(!stashOpen(c)){clearStash();return}
  const header=runeHeader(pixels,c.width,c.height)
  const aligned=header?selectRune(c,header):matchSockets(pixels,c.width,c.height,book[l.value],c)
  let scores=aligned>=0?[[0,aligned]]:book[l.value].map((v,i)=>{
@@ -1339,7 +1380,7 @@ function broken(v){
 function diagnostics(){
  const rows=tab?.rows||[],ready=rows.filter(r=>r.sample&&r.id&&r.id!=='empty').length
  el('diag').textContent=!tab?'Выберите сохранённую вкладку для проверки.':broken(tab)?'Сетка слишком мала. Выберите окно игры, нажмите «Шаблон Currency» и обведите ВСЮ сетку, а не один слот.':!tab.sig&&!tab.gridPreset?'Нужно отметить активный заголовок вкладки.':rows.some(r=>r.cell)?'Ячеек с валютой: '+ready+' из '+rows.length+'. '+(ready?'':'Выберите валюту хотя бы для одной ячейки на кадре.'):'Добавьте стак или разметьте сетку.'
- el('ratesList').textContent=data[y.value]?Object.values(data).sort((a,b)=>a[0].localeCompare(b[0])).map(([name,n])=>name+' — '+fmt(n/data[y.value][1])+' '+data[y.value][0]).join('\n'):'Нет данных'
+ el('ratesList').textContent=data[y.value]?Object.values(data).sort((a,b)=>a[0].localeCompare(b[0])).map(([name,n,,upper])=>name+' — '+fmt(n/data[y.value][1])+(upper>n?'–'+fmt(upper/data[y.value][1]):'')+' '+data[y.value][0]).join('\n'):'Нет данных'
 }
 function calc(){
  if(settings){diagnostics();calculate();render();return}
@@ -1355,6 +1396,12 @@ function calculate(){
  const unit=data[y.value][0],rate=data[x.value][1]/data[y.value][1],manual=m.value.trim(),price=manual?Number(manual.replace(',','.')):rate
  if(!Number.isSafeInteger(+q.value)||+q.value<1){u.textContent='Введите целое количество больше нуля';return}
  if(!(price>0&&Number.isFinite(price*q.value))){u.textContent='Введите положительную цену';return}
+ if(!manual&&data[x.value][3]>data[x.value][1]){
+ const high=data[x.value][3]/data[y.value][1]
+ t.textContent='≈ '+fmt(q.value*rate)+'–'+fmt(q.value*high)+' '+unit
+ u.textContent='Диапазон цен Normal, Magic и Rare'
+ return
+ }
  t.textContent='≈ '+fmt(q.value*price<0.01?0:q.value*price)+' '+unit
  u.textContent=q.value+' × '+fmt(price)+' '+unit+(manual?' · вручную. Рынок ≈ '+fmt(rate)+' '+unit+' за шт.':' · poe.ninja')
 }
@@ -1394,6 +1441,9 @@ x.onchange=()=>{m.value='';calc()}
 q.oninput=m.oninput=calc
 post({init:true}).catch(()=>{error();return {book:{}}}).then(async d=>{book=d.book;if(d.busy)el('hk').textContent='Ctrl + Option + R занято. Освободите сочетание и перезапустите программу.';el('onlyGame').checked=d.config?.onlyGame!==false;await refresh();if(data[d.config?.displayUnit])y.value=d.config.displayUnit;calc();if(!settings){beginNative();events()}}).catch(error)
 </script></html>"""
+templates=root/'tablets.json'
+if not templates.exists():templates=root.parent/'windows/tablets.json'
+page=page.replace('<script>', '<script>\nconst tabletTemplates='+templates.read_text()+';\n'+(root/'Tablets.js').read_text()+'\n',1)
 class Handler(BaseHTTPRequestHandler):
     def log_request(self,code='-',size='-'):
         if self.path!='/game-frame':super().log_request(code,size)

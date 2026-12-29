@@ -3,11 +3,11 @@ using System.Text.Json;
 
 record Slot(int X,int Y,string Id,int[] Colors);
 record Item(int X,int Y,int Width,string Id,int? Count,bool Empty=false);
-record Stash(string Name,List<Item> Items,int Left,int Bottom,double Scale);
+record Stash(string Name,List<Item> Items,int Left,int Bottom,double Scale,bool IsTablet=false);
 record Layout(string Name,Slot[] Slots,int[] Anchors,int Right,int Bottom,int Minimum);
 record Fit(double X,double Y,double Z,double Error);
 
-class Scanner {
+partial class Scanner {
  static JsonElement Read(string asset){
   var asm=typeof(Scanner).Assembly;
   using var f=asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n=>n.EndsWith("."+asset+".json")));
@@ -318,6 +318,10 @@ class Scanner {
  long readAt;
  public Stash Scan(byte[] frame,int w,int h,bool manual,bool force,long now,out bool reused){
   reused=false;
+  if(!manual&&TryTablets(frame,w,h,out var tabletsPage)){
+   last=null;previousIcons=null;
+   return tabletsPage;
+  }
   if(!force&&last!=null&&w==width&&h==height&&lastManual==manual&&now-readAt<60000){
    int changed=0;
    int page=Array.FindIndex(layouts,l=>l.Name==last.Name);

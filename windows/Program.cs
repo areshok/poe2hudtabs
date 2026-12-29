@@ -274,31 +274,39 @@ partial class Settings:Form{
   }catch(Exception ex){if(!IsDisposed){HideLayers();lastResult="Ошибка захвата: "+ex.Message;}}
   finally{next=Environment.TickCount64+900;scanning=false;}
  }
+ bool tabletLayer;
  void ShowStash(Stash stash,Rectangle box){
   history.Cache.TryGetValue(CacheKey,out var rates);
   var denominator=rates?.Items.GetValueOrDefault(units[unit.SelectedIndex])?.Price??0;
   string suffix=shortNames[unit.SelectedIndex];
-  int unknown=0,missingId=0,missingCount=0,missingRate=0;double sum=0;var updated=new List<(Item item,string value)>();
+  int unknown=0,missingId=0,missingCount=0,missingRate=0;double sum=0,upper=0;var updated=new List<(Item item,string value)>();
   var occupied=stash.Items.Where(i=>!i.Empty).ToList();
   foreach(var i in occupied){
    string text="?";
    if(i.Count.HasValue&&denominator>0&&rates.Items.TryGetValue(i.Id,out var q)){
     double amount=i.Count.Value*q.Price/denominator;
-    text=PriceLabel.Format(amount,suffix);sum+=amount;
+    double high=i.Count.Value*(q.High??q.Price)/denominator;
+    text=PriceLabel.Range(amount,high,suffix);sum+=amount;upper+=high;
    }else{unknown++;if(i.Id=="?")missingId++;else if(i.Count==null)missingCount++;else missingRate++;}
    updated.Add((i,text));
   }
-  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+PriceLabel.Format(sum,suffix);
-  summary.Text=$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
-  game.Text=summary.Text;
-  feedback.Text=$"Пропуски  ·  значок {missingId}   ·   число {missingCount}   ·   курс {missingRate}";
+  var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+(upper==sum?PriceLabel.Format(sum,suffix):PriceLabel.Range(sum,upper,suffix));
+  summary.AutoEllipsis=true;
+  summary.Text=stash.IsTablet?$"{stash.Name} · {occupied.Count} шт. · ? {unknown}\n{total}":$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
+  game.Text=summary.Text.Replace("\n"," · ");
+  if(stash.IsTablet)feedback.Text="За плитку · диапазон цен по редкостям";
+  else feedback.Text=$"Пропуски  ·  значок {missingId}   ·   число {missingCount}   ·   курс {missingRate}";
+  if(stash.IsTablet!=tabletLayer){
+   tabletLayer=stash.IsTablet;
+   Desktop.SetWindowDisplayAffinity(layer.Handle,tabletLayer?0x11u:0u);
+  }
   if(!layer.Items.SequenceEqual(updated)){layer.Items=updated;layer.Invalidate();}
   if(!layer.Visible||layer.Bounds!=box){layer.Bounds=box;if(!layer.Visible)layer.Show();Desktop.Place(layer,box);}
   detailTitle.Text=stash.Name+"   /   "+cfg.League;
   var leaders=occupied.Where(i=>i.Count.HasValue&&denominator>0&&rates.Items.ContainsKey(i.Id))
-    .Select(i=>(price:rates.Items[i.Id].Price*i.Count.Value/denominator,title:rates.Items[i.Id].Title,count:i.Count.Value))
+    .Select(i=>(price:rates.Items[i.Id].Price*i.Count.Value/denominator,title:rates.Items[i.Id].Title,count:i.Count.Value,high:(rates.Items[i.Id].High??rates.Items[i.Id].Price)*i.Count.Value/denominator))
     .OrderByDescending(v=>v.price).Take(6).ToArray();
-  for(int i=0;i<top.Length;i++)top[i].Text=i<leaders.Length?$"{PriceLabel.Format(leaders[i].price,suffix)}    ·    {leaders[i].count} × {leaders[i].title}":i==0?"Нет оценённых стаков":"";
+  for(int i=0;i<top.Length;i++)top[i].Text=i<leaders.Length?$"{PriceLabel.Range(leaders[i].price,leaders[i].high,suffix)}    ·    {leaders[i].count} × {leaders[i].title}":i==0?"Нет оценённых стаков":"";
   detailTime.Text=rates==null?"Обновите цены":$"Курсы {rates.Time:dd.MM HH:mm}     ·     {total}";
   detailRect=new Rectangle(box.X+Math.Clamp(stash.Left+420,0,Math.Max(0,box.Width-392)),box.Y+Math.Clamp(stash.Bottom-340,0,Math.Max(0,box.Height-300)),390,298);
   var barRect=new Rectangle(box.X+Math.Clamp(stash.Left-43,0,box.Width-570),box.Y+Math.Clamp(stash.Bottom+5,0,box.Height-36),570,36);

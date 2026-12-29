@@ -65,6 +65,18 @@ class PricesLayer:Layer{
   base.OnPaint(e);
   foreach(var (i,text) in Items){
    int h=Math.Clamp((int)(Math.Min(i.Width,54)*.28),10,38);
+   if(text.Contains('–')){
+    var ends=text.Split('–');
+    int line=Math.Clamp((int)(i.Width*.23),8,14);
+    using var small=new Font("Segoe UI",line*.8f,FontStyle.Bold,GraphicsUnit.Pixel);
+    for(int k=0;k<2;k++){
+     var rect=new Rectangle(i.X-i.Width/2,i.Y-(2-k)*line,i.Width,line);
+     e.Graphics.FillRectangle(Brushes.Black,rect);
+     string part=k==0?ends[0]+"–":ends[1].Split(' ')[0];
+     TextRenderer.DrawText(e.Graphics,part,small,rect,Color.Wheat,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+    }
+    continue;
+   }
    var box=new Rectangle(i.X-i.Width/2,i.Y-h,i.Width,h);
    e.Graphics.FillRectangle(Brushes.Black,box);
    using var f=new Font("Segoe UI",Math.Max(8,Math.Min(h*.76f,i.Width*1.65f/text.Length)),FontStyle.Bold,GraphicsUnit.Pixel);
