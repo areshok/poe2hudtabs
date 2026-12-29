@@ -292,16 +292,25 @@ partial class Settings:Form{
   }
   var total=denominator<=0?"Нет цен":unknown>0&&unknown==occupied.Count?"Нет оценки":(unknown>0?"часть ":"")+(upper==sum?PriceLabel.Format(sum,suffix):PriceLabel.Range(sum,upper,suffix));
   summary.AutoEllipsis=true;
-  summary.Text=stash.IsTablet?$"{stash.Name} · {occupied.Count} шт. · ? {unknown}\n{total}":$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
+  summary.Text=stash.Collection?stash.Name:stash.IsTablet?$"{stash.Name} · {occupied.Count} шт. · ? {unknown}\n{total}":$"{(manualEnd>0?"Тест":stash.Name)}   ·   {occupied.Count}   ·   ? {unknown}   ·   {total}";
   game.Text=summary.Text.Replace("\n"," · ");
   if(stash.IsTablet)feedback.Text="За плитку · диапазон цен по редкостям";
   else feedback.Text=$"Пропуски  ·  значок {missingId}   ·   число {missingCount}   ·   курс {missingRate}";
-  if(stash.IsTablet!=tabletLayer){
-   tabletLayer=stash.IsTablet;
+  if((stash.IsTablet||stash.IsMixed)!=tabletLayer){
+   tabletLayer=stash.IsTablet||stash.IsMixed;
    Desktop.SetWindowDisplayAffinity(layer.Handle,tabletLayer?0x11u:0u);
   }
   if(!layer.Items.SequenceEqual(updated)){layer.Items=updated;layer.Invalidate();}
   if(!layer.Visible||layer.Bounds!=box){layer.Bounds=box;if(!layer.Visible)layer.Show();Desktop.Place(layer,box);}
+  summary.Visible=!stash.Collection;
+  changeUnit.Left=stash.Collection?2:262;
+  if(stash.Collection){
+   details.Hide();
+   var compact=new Rectangle(box.X+Math.Clamp(stash.Left+(int)(555*stash.Scale)-51,0,box.Width-102),
+    box.Y+Math.Clamp(stash.Bottom+(int)(652*stash.Scale)-18,0,box.Height-36),102,36);
+   if(!bar.Visible||bar.Bounds!=compact){bar.Bounds=compact;if(!bar.Visible)bar.Show();Desktop.Place(bar,compact);}
+   return;
+  }
   detailTitle.Text=stash.Name+"   /   "+cfg.League;
   var leaders=occupied.Where(i=>i.Count.HasValue&&denominator>0&&rates.Items.ContainsKey(i.Id))
     .Select(i=>(price:rates.Items[i.Id].Price*i.Count.Value/denominator,title:rates.Items[i.Id].Title,count:i.Count.Value,high:(rates.Items[i.Id].High??rates.Items[i.Id].Price)*i.Count.Value/denominator))

@@ -12,8 +12,8 @@ static class Market{
   var d=await Get("data/index-state");
   return d.GetProperty("economyLeagues").EnumerateArray().Where(a=>!a.TryGetProperty("isPrivate",out var p)||p.ValueKind!=JsonValueKind.True).Select(a=>a.GetProperty("name").GetString()).Append("Standard").Distinct().ToArray();
  }
- public static readonly string[] Categories=["Currency","Fragments","Breach","Abyss","Ritual","Verisium","Expedition","Essences","Delirium","Forgemarks","Runes","SoulCores","Idols","UniqueTablets","PrecursorTablets"];
- public static Task<Rates> Load(string league,bool fragments,bool abyss)=>Parse(cat=>Get((cat is "UniqueTablets" or "PrecursorTablets"?"economy/stash/current/item/overview?league=":"economy/exchange/current/overview?league=")+Uri.EscapeDataString(league)+"&type="+cat),fragments,abyss);
+ public static readonly string[] Categories=["Currency","Fragments","Breach","Abyss","Ritual","Verisium","Expedition","Essences","Delirium","Forgemarks","Runes","SoulCores","Idols","UniqueTablets","PrecursorTablets","UniqueWeapons","UniqueArmours","UniqueAccessories","UniqueFlasks","UniqueCharms","UniqueJewels","UniqueSanctumRelics"];
+ public static Task<Rates> Load(string league,bool fragments,bool abyss)=>Parse(cat=>Get((cat.StartsWith("Unique")||cat=="PrecursorTablets"?"economy/stash/current/item/overview?league=":"economy/exchange/current/overview?league=")+Uri.EscapeDataString(league)+"&type="+cat),fragments,abyss);
  public static async Task<Rates> Parse(Func<string,Task<JsonElement>> source,bool fragments=true,bool abyss=true){
   var rates=new Dictionary<string,Quote>();var missing=new List<string>();
   foreach(var cat in Categories){
@@ -23,6 +23,18 @@ static class Market{
     var d=await source(cat);
     var primary=d.GetProperty("core").GetProperty("primary").GetString();
     var factor=cat=="Currency"?1:rates[primary].Price;
+    if(cat.StartsWith("Unique")&&cat!="UniqueTablets"){
+     int count=0;
+     foreach(var row in d.GetProperty("lines").EnumerateArray()){
+      if(!row.TryGetProperty("primaryValue",out var val)||val.ValueKind!=JsonValueKind.Number||val.GetDouble()<=0)continue;
+      string title=row.GetProperty("name").GetString(),key="unique:"+title;
+      double price=val.GetDouble()*factor;
+      rates[key]=rates.TryGetValue(key,out var old)?new(title,Math.Min(price,old.Price),Math.Max(price,old.High??old.Price)):new(title,price,price);
+      count++;
+     }
+     if(count==0)throw new Exception(cat);
+     continue;
+    }
     if(cat is "UniqueTablets" or "PrecursorTablets"){
      bool unique=cat=="UniqueTablets";
      var tablets=new Dictionary<string,Quote>();

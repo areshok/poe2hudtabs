@@ -36,7 +36,7 @@ static NSTextField *caption(NSView *view,NSString *str,CGFloat x,CGFloat y,CGFlo
 }
 @end
 static NSPanel *glass,*bar;
-static BOOL hud,muted;
+static BOOL hud,muted,collectionOnly;
 static NSPanel *makeWindow(NSRect rect){
  NSPanel *w=[[NSPanel alloc]initWithContentRect:rect styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
  w.level=NSScreenSaverWindowLevel;
@@ -46,6 +46,7 @@ static NSPanel *makeWindow(NSRect rect){
 }
 static void hideHUD(void){[details orderOut:nil];[glass orderOut:nil];[bar orderOut:nil];}
 static void drawHUD(NSDictionary *d){
+ collectionOnly=[d[@"info"][@"collection"] boolValue];
  NSRect screen=NSIsEmptyRect(gameBounds)?NSScreen.screens.firstObject.frame:gameBounds;
  if(!glass){glass=makeWindow(screen);glass.ignoresMouseEvents=YES;bar=makeWindow(NSMakeRect(0,0,560,50));details=makeWindow(NSMakeRect(0,0,354,350));details.movableByWindowBackground=YES;details.hasShadow=YES;}
  [glass setFrame:screen display:NO];
@@ -57,7 +58,7 @@ static void drawHUD(NSDictionary *d){
  CGFloat y=(1-[row[1] doubleValue]-[row[3] doubleValue])*screen.size.height;
  left=MIN(left,x);bottom=MIN(bottom,y);
  NSString *str=row[4];if(!str.length)continue;
- if([d[@"info"][@"tablet"] boolValue]&&[str containsString:@"–"]){
+ if(!collectionOnly&&[d[@"info"][@"tablet"] boolValue]&&[str containsString:@"–"]){
   NSArray *ends=[str componentsSeparatedByString:@"–"];
   CGFloat line=MAX(8,MIN(14,round(w*.23)));
   for(int k=0;k<2;k++){
@@ -84,19 +85,21 @@ static void drawHUD(NSDictionary *d){
  bx=[anchor[0] doubleValue]*screen.size.width-280;
  by=(1-[anchor[1] doubleValue])*screen.size.height-25;
  }
- [bar setFrameOrigin:NSMakePoint(screen.origin.x+round(MAX(2,MIN(bx,screen.size.width-562))),screen.origin.y+round(MAX(2,MIN(by,screen.size.height-52))))];
+ CGFloat bw=collectionOnly?104:560,bh=collectionOnly?30:50;
+ if(collectionOnly){bx+=280-bw/2;by+=25-bh/2;}
+ [bar setFrame:NSMakeRect(screen.origin.x+round(MAX(2,MIN(bx,screen.size.width-bw-2))),screen.origin.y+round(MAX(2,MIN(by,screen.size.height-bh-2))),bw,bh) display:NO];
  NSView *v=bar.contentView;skin(v,0x10141c,0x886b43,9);
  NSDictionary *info=d[@"info"];
  NSInteger missing=[info[@"missing"] integerValue];
  NSString *meta=[NSString stringWithFormat:@"%@  ·  %@ ст.  ·  без цены %ld",info[@"title"]?:@"Тайник",info[@"count"]?:@0,(long)missing];
- if([info[@"tablet"] boolValue])meta=[NSString stringWithFormat:@"%@ · %@ шт. · ? %ld",info[@"title"],info[@"count"],(long)missing];
- caption(v,meta,14,28,232,11,missing?0xffba83:0x9caec2);
- caption(v,info[@"value"]?:d[@"summary"],13,3,226,17,0xffdb94);
+ if([info[@"tablet"] boolValue]&&![info[@"mixed"] boolValue])meta=[NSString stringWithFormat:@"%@ · %@ шт. · ? %ld",info[@"title"],info[@"count"],(long)missing];
+ if(!collectionOnly)caption(v,meta,14,28,232,11,missing?0xffba83:0x9caec2);
+ if(!collectionOnly)caption(v,info[@"value"]?:d[@"summary"],13,3,226,17,0xffdb94);
  NSArray *titles=@[d[@"unit"]?:@"⇄",@"Стаки",@"Сводка"];
  NSArray *tips=@[@"Сменить валюту оценки",@"Пересчитать без сети",@"Открыть или закрыть сводку"];
- for(int i=0;i<4;i++){
+ for(int i=0;i<(collectionOnly?1:4);i++){
  BOOL close=i==3;
- PriceButton *b=[[PriceButton alloc]initWithFrame:close?NSMakeRect(310,306,30,30):NSMakeRect(239+i*106,9,100,32)];
+ PriceButton *b=[[PriceButton alloc]initWithFrame:collectionOnly?NSMakeRect(2,2,100,26):close?NSMakeRect(310,306,30,30):NSMakeRect(239+i*106,9,100,32)];
  b.bordered=NO;b.title=close?@"×":titles[i];
  b.attributedTitle=[[NSAttributedString alloc]initWithString:b.title attributes:@{NSForegroundColorAttributeName:rgb(i==2?0x15181c:0xe6edf7),NSFontAttributeName:[NSFont boldSystemFontOfSize:13]}];
  skin(b,i==2?0xe4bf7c:0x222c39,i==2?0xffdb94:0x344354,6);
@@ -113,7 +116,7 @@ static void drawHUD(NSDictionary *d){
  caption(card,@"POE 2   /   ТАЙНИК",16,316,280,11,0xe4bf7c);
  caption(card,info[@"league"],16,291,318,15,0xf4f5fa);
  caption(card,meta,16,267,322,12,missing?0xffba83:0x71dfce);
- caption(card,[info[@"tablet"] boolValue]?@"ПЛИТКИ НА СТРАНИЦЕ":@"САМЫЕ ДОРОГИЕ СТАКИ",16,233,320,11,0xa2b4c9);
+ caption(card,([info[@"tablet"] boolValue]&&![info[@"mixed"] boolValue])?@"ПЛИТКИ НА СТРАНИЦЕ":@"САМЫЕ ДОРОГИЕ СТАКИ",16,233,320,11,0xa2b4c9);
  int j=0;
  for(NSArray *item in info[@"leaders"]){
  CGFloat y=203-27*j++;
@@ -122,7 +125,7 @@ static void drawHUD(NSDictionary *d){
  caption(card,item[3],234,y,104,12,0xffdb94).alignment=NSTextAlignmentRight;
  }
  if(!j)caption(card,@"Нет оценённых стаков",16,201,310,13,0xa2b4c9);
- caption(card,[info[@"tablet"] boolValue]?@"За плитку · диапазон по редкостям":@"* Введено вручную   ·   0 — меньше 0,01",16,36,320,11,0x71dfce);
+ caption(card,([info[@"tablet"] boolValue]&&![info[@"mixed"] boolValue])?@"За плитку · диапазон по редкостям":@"* Введено вручную   ·   0 — меньше 0,01",16,36,320,11,0x71dfce);
  caption(card,d[@"status"],16,12,320,12,0xa2b4c9);
  }
  }
@@ -270,7 +273,7 @@ static BOOL allowed(void){
 }
 static void syncHUD(void){
  if(muted||!allowed()){hideHUD();[panel orderOut:nil];return;}
- if(hud){[panel orderOut:nil];[glass orderFrontRegardless];[bar orderFrontRegardless];if(expanded)[details orderFrontRegardless];else [details orderOut:nil];}
+ if(hud){[panel orderOut:nil];[glass orderFrontRegardless];[bar orderFrontRegardless];if(expanded&&!collectionOnly)[details orderFrontRegardless];else [details orderOut:nil];}
  else {hideHUD();if(wantsPanel)[panel orderFrontRegardless];else [panel orderOut:nil];}
 }
 

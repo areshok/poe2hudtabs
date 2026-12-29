@@ -3,7 +3,7 @@ using System.Text.Json;
 
 record Slot(int X,int Y,string Id,int[] Colors);
 record Item(int X,int Y,int Width,string Id,int? Count,bool Empty=false);
-record Stash(string Name,List<Item> Items,int Left,int Bottom,double Scale,bool IsTablet=false);
+record Stash(string Name,List<Item> Items,int Left,int Bottom,double Scale,bool IsTablet=false,bool IsMixed=false,bool Collection=false);
 record Layout(string Name,Slot[] Slots,int[] Anchors,int Right,int Bottom,int Minimum);
 record Fit(double X,double Y,double Z,double Error);
 
@@ -318,6 +318,7 @@ partial class Scanner {
  long readAt;
  public Stash Scan(byte[] frame,int w,int h,bool manual,bool force,long now,out bool reused){
   reused=false;
+  if(!manual&&Mixed(frame,w,h) is Stash gridPage){last=null;previousIcons=null;return gridPage;}
   if(!manual&&TryTablets(frame,w,h,out var tabletsPage)){
    last=null;previousIcons=null;
    return tabletsPage;

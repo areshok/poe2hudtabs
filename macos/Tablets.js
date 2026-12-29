@@ -100,16 +100,17 @@ function tabletHUD(tab,data,base,unit,league,format){
  for(const r of tab.rows){
   const quote=data[r.id]
   let label='?'
-  if(quote&&base){
-   const a=quote[1]/base[1],b=(quote[3]??quote[1])/base[1]
+  if(quote&&base&&(!tab.mixed||r.n)){
+   const n=r.n??1
+   const a=n*quote[1]/base[1],b=n*(quote[3]??quote[1])/base[1]
    low+=a;high+=b
    label=range(a,b)
-   leaders.push([a,quote[0],'1',label])
+   leaders.push([a,quote[0],String(n),label])
   }else missing++
   cells.push([...r.cell,label])
  }
  const count=tab.rows.length
  const value=!count?'0 '+unit:missing===count?'Нет цен':(missing?'≈ ':'')+range(low,high)
- const info={tablet:true,title:tab.name,league,count,missing,value,leaders:leaders.sort((a,b)=>b[0]-a[0]).slice(0,6)}
- return {cells,info,anchor:tab.anchor,summary:tab.name+' · '+value,unit:'⇄ '+unit}
+ const info={collection:!!tab.collection,mixed:!!tab.mixed,tablet:true,title:tab.name,league,count,missing,value,leaders:leaders.sort((a,b)=>b[0]-a[0]).slice(0,6)}
+ return {cells,info,anchor:tab.anchor,summary:tab.collection?tab.name:tab.name+' · '+value,unit:'⇄ '+unit}
 }

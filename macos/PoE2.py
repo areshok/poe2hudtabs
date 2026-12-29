@@ -27,17 +27,34 @@ def tabletPrices(d,cat,out):
     if not result:raise ValueError(cat)
     return result
 
+uniqueCats=('UniqueWeapons','UniqueArmours','UniqueAccessories','UniqueFlasks','UniqueCharms','UniqueJewels','UniqueSanctumRelics')
+
+def uniquePrices(d,out,cat):
+    result={}
+    factor=out[d['core']['primary']][1]
+    for row in d['lines']:
+        if not row.get('name') or not (row.get('primaryValue') or 0)>0:continue
+        value=row['primaryValue']*factor
+        quote=result.setdefault('unique:'+row['name'],[row['name'],value,cat,value])
+        quote[1]=min(quote[1],value)
+        quote[3]=max(quote[3],value)
+    if not result:raise ValueError(cat)
+    return result
+
 def prices(name):
     from concurrent.futures import ThreadPoolExecutor
     url='economy/exchange/current/overview?league='+quote(name,safe='')+'&type='
     out={};warnings=[]
     with ThreadPoolExecutor(3) as pool:
         jobs={cat:pool.submit(fetch,url+cat) for cat in ('Currency','Fragments','Breach','Abyss','Ritual','Verisium','Expedition','Essences','Delirium','Forgemarks','Runes','SoulCores','Idols')}
-        for cat in ('UniqueTablets','PrecursorTablets'):
+        for cat in ('UniqueTablets','PrecursorTablets')+uniqueCats:
             jobs[cat]=pool.submit(fetch,url.replace('exchange/current','stash/current/item')+cat)
         for cat,job in jobs.items():
             try:
                 d=job.result()
+                if cat in uniqueCats:
+                    out.update(uniquePrices(d,out,cat))
+                    continue
                 if cat in ('UniqueTablets','PrecursorTablets'):
                     out.update(tabletPrices(d,cat,out))
                     continue
@@ -1273,6 +1290,21 @@ async function scan(force=false){
  if(stream!==nativeStream&&(!vid.videoWidth||!vid.videoHeight)){notice.textContent='Захват приостановлен. Заново выберите окно.';return}
  const c=canvas();capture(c)
  const pixels=ctx(c).getImageData(0,0,c.width,c.height).data
+ const mixed=mixedPage(pixels,c.width,c.height,mixedIcons)
+ if(mixed){
+ const key='mixed/'+mixed.name
+ if(reading||previous!==key){version++;reading=false}
+ if(mixed.collection){
+ const revision=version
+ try{await readTitles(mixed,pixels,c.width)}catch{}
+ if(!auto||version!==revision)return
+ mixed.rows=mixed.rows.filter(r=>!r.partial||r.id!=='?')
+ }
+ tab=mixed;previous=key;matched=true;tabs.value=''
+ await post({confirmed:true})
+ if(previous===key&&matched)calc()
+ return
+ }
  const tablet=tabletPage(pixels,c.width,c.height,tabletTemplates)
  if(tablet){
  if(!tablet.page||tablet.kind<0){clearStash();return}
@@ -1443,18 +1475,20 @@ post({init:true}).catch(()=>{error();return {book:{}}}).then(async d=>{book=d.bo
 </script></html>"""
 templates=root/'tablets.json'
 if not templates.exists():templates=root.parent/'windows/tablets.json'
+page=page.replace('<script>', '<script>\nconst itemNames='+templates.with_name('names.json').read_text()+';\n'+(root/'Names.js').read_text()+'\n',1)
+page=page.replace('<script>', '<script>\nconst mixedIcons='+templates.with_name('mixed.json').read_text()+';\n'+(root/'Mixed.js').read_text()+'\n',1)
 page=page.replace('<script>', '<script>\nconst tabletTemplates='+templates.read_text()+';\n'+(root/'Tablets.js').read_text()+'\n',1)
 class Handler(BaseHTTPRequestHandler):
     def log_request(self,code='-',size='-'):
         if self.path!='/game-frame':super().log_request(code,size)
     def do_POST(self):
         host='127.0.0.1:'+str(self.server.server_port)
-        if self.path not in ('/overlay','/read','/game-frame') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!=('image/png' if self.path=='/read' else 'application/json'):
+        if self.path not in ('/overlay','/read','/titles','/game-frame') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!=('image/png' if self.path in ('/read','/titles') else 'application/json'):
             return self.send_error(403)
         try:
-            if self.path=='/read':
+            if self.path in ('/read','/titles'):
                 img=self.rfile.read(min(5000000,int(self.headers['Content-Length'])))
-                result=subprocess.check_output([root.parent/'Helpers/ReadStacks'],input=img,timeout=18)
+                result=subprocess.check_output([root.parent/'Helpers/ReadStacks']+(['titles'] if self.path=='/titles' else []),input=img,timeout=18)
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(result)
