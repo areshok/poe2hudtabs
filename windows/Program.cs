@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Globalization;
 record Config{
+ public bool AutoUpdate {get;set;}=true;
  public string League {get;set;}="Standard";
  public string[] Leagues {get;set;}=["Standard"];
  public int Unit {get;set;}
@@ -62,13 +63,32 @@ class Settings:Form{
   (parent??this).Controls.Add(c);return c;
  }
  void Heading(int y,string title){var l=Add(new Label(),26,y,555,26,title);l.ForeColor=gold;l.Font=new Font(Font,FontStyle.Bold);}
+ readonly System.Windows.Forms.Timer updates=new(){Interval=43200000};
+ readonly Button update=new();
+ readonly Label updateState=new();
+ async Task CheckUpdate(bool manual){
+  if(IsDisposed||!update.Enabled||(!manual&&!cfg.AutoUpdate))return;
+  update.Enabled=false;updateState.Text="Проверяю GitHub…";
+  try{updateState.Text=await Updater.Check(()=>!IsDisposed&&(manual||cfg.AutoUpdate));}
+  catch(Exception e){updateState.Text="Не удалось обновить приложение";hints.SetToolTip(updateState,e.Message);
+   if(manual&&!IsDisposed)MessageBox.Show(this,e.Message,"Обновление PoE2HUD");}
+  finally{if(!IsDisposed)update.Enabled=true;}
+ }
  public Settings(){
   history=PriceHistory.Read(RateFile);
   try{cfg=JsonSerializer.Deserialize<Config>(File.ReadAllText(file))??new();if(cfg.Hotkeys?.Length!=3||cfg.Leagues==null)cfg=new();}catch{}
-  Text="PoE 2  •  Оценка тайника  1.9.1";BackColor=dark;Font=new Font("Segoe UI",10);StartPosition=FormStartPosition.CenterScreen;
-  AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);ClientSize=new Size(604,699);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+  Text="PoE 2  •  Оценка тайника  " + Updater.Current;BackColor=dark;Font=new Font("Segoe UI",10);StartPosition=FormStartPosition.CenterScreen;
+  AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);ClientSize=new Size(604,754);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
   Add(new Label(),24,16,315,37,"Оценка тайника   /   PoE 2").Font=new Font("Segoe UI Semibold",17);
   Add(new Button(),344,16,233,37,"Тест оверлея · 15 секунд").Click+=(s,e)=>{testEnd=Environment.TickCount64+15000;force=true;};
+  Add(update,26,696,207,36,"Проверить обновления").Click+=async(s,e)=>await CheckUpdate(true);
+  var autoUpdate=Add(new CheckBox(),247,687,324,26,"Обновлять программу автоматически");
+  autoUpdate.Checked=cfg.AutoUpdate;
+  autoUpdate.CheckedChanged+=(s,e)=>{cfg.AutoUpdate=autoUpdate.Checked;Save();};
+  Add(updateState,247,714,334,30,"Версия "+Updater.Current).ForeColor=dim;
+  updates.Tick+=async(s,e)=>await CheckUpdate(false);
+  Shown+=(s,e)=>{updates.Start();_=CheckUpdate(false);};
+  FormClosing+=(s,e)=>updates.Dispose();
   Add(game,26,53,554,26,"Ожидание игры…").ForeColor=dim;
   Add(diagnostic,26,79,554,26,lastResult).ForeColor=gold;
   probe.Size=new Size(500,62);probe.BackColor=Color.FromArgb(21,51,60);
@@ -291,7 +311,10 @@ class Settings:Form{
  }
 }
 static class Program{
- [STAThread] static void Main(){
+ [STAThread] static void Main(string[] args){
+  if(args.Length==2&&args[0]=="--updated"&&int.TryParse(args[1],out var pid)){
+   try{using var old=System.Diagnostics.Process.GetProcessById(pid);old.WaitForExit(15000);}catch(ArgumentException){}
+  }
   ApplicationConfiguration.Initialize();
   using var single=new Mutex(true,@"Local\PoE2StashHUD",out bool first);
   if(!first){MessageBox.Show("Оценщик уже запущен.","PoE 2");return;}

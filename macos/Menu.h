@@ -5,6 +5,7 @@ static NSStatusItem *statusItem;
 static WKWebView *engine;
 static double confirmed;
 static BOOL testing;
+#include "Updates.h"
 @interface HUDMenu : NSObject<WKNavigationDelegate,SCContentSharingPickerObserver>
 @end
 static HUDMenu *controller;
@@ -47,6 +48,10 @@ static HUDMenu *controller;
  captureStatus=@"Поиск…";
  puts("resume");fflush(stdout);
 }
+-(void)checkNow:(id)sender {checkUpdates(YES);}
+-(void)automaticUpdates:(id)sender {
+ [NSUserDefaults.standardUserDefaults setBool:autoUpdates() forKey:@"disableAutoUpdates"];
+}
 -(void)settings:(id)sender {if(settingsURL)[NSWorkspace.sharedWorkspace openURL:settingsURL];}
 -(void)toggleHUD:(id)sender {muted=!muted;syncHUD();report();}
 -(void)scan:(id)sender {puts("refresh");fflush(stdout);}
@@ -54,7 +59,7 @@ static HUDMenu *controller;
 -(void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {[webView reload];}
 -(void)show:(NSStatusBarButton *)button {
  NSMenu *menu=[NSMenu new];
- [menu addItemWithTitle:settingsURL?@"PoE2HUD 1.14":@"Запуск PoE2HUD…" action:nil keyEquivalent:@""];
+ [menu addItemWithTitle:settingsURL?[@"PoE2HUD " stringByAppendingString:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]]:@"Запуск PoE2HUD…" action:nil keyEquivalent:@""];
  if(settingsURL){
 
   [menu addItemWithTitle:(captureStatus?:@"Поиск…") action:nil keyEquivalent:@""];
@@ -83,6 +88,11 @@ static HUDMenu *controller;
   SEL actions[]={@selector(settings:),@selector(toggleHUD:),@selector(scan:),@selector(rates:)};
   for(int i=0;i<4;i++)[menu addItemWithTitle:labels[i] action:actions[i] keyEquivalent:@""].target=self;
  }
+ [menu addItem:NSMenuItem.separatorItem];
+ if(updateStatus)[menu addItemWithTitle:updateStatus action:nil keyEquivalent:@""];
+ if(!checking)[menu addItemWithTitle:@"Проверить обновления…" action:@selector(checkNow:) keyEquivalent:@""].target=self;
+ NSMenuItem *automaticUpdates=[menu addItemWithTitle:@"Обновлять программу автоматически" action:@selector(automaticUpdates:) keyEquivalent:@""];
+ automaticUpdates.target=self;automaticUpdates.state=autoUpdates()?NSControlStateValueOn:NSControlStateValueOff;
  [menu addItem:NSMenuItem.separatorItem];
  [menu addItemWithTitle:@"Выйти из PoE2HUD" action:@selector(terminate:) keyEquivalent:@""].target=NSApp;
  [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,-3) inView:button];
@@ -118,6 +128,10 @@ static BOOL launchHUD(void){
  config.websiteDataStore=WKWebsiteDataStore.nonPersistentDataStore;
  engine=[[WKWebView alloc]initWithFrame:NSMakeRect(0,0,1100,800) configuration:config];
  engine.navigationDelegate=controller;
+ if(!testing){
+  checkUpdates(NO);
+  [NSTimer scheduledTimerWithTimeInterval:43200 repeats:YES block:^(NSTimer *timer){checkUpdates(NO);}];
+ }
  if(testing)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,8*NSEC_PER_SEC),dispatch_get_main_queue(),^{
  [engine evaluateJavaScript:@"JSON.stringify([location.pathname,typeof scan,document.getElementById('letter').length,window.ticks,l.value,notice.textContent,windowState.textContent,typeof data,Object.keys(data).length,matched])" completionHandler:^(id r,NSError *e){NSLog(@"HUD test %@ %@",r,e);[NSApp terminate:nil];}];
  });

@@ -15,3 +15,5 @@ __pycache__/
 .options.json
 .migrated
 *.tmp
+
+/PoE2HUD-macOS.zip

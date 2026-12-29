@@ -1,0 +1,36 @@
+name: Release PoE2HUD
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Validate release version
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, re, xml.etree.ElementTree as ET
+          tag = os.environ['GITHUB_REF_NAME']
+          assert re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag)
+          assert tag[1:] == plistlib.load(open('macos/Info.plist','rb'))['CFBundleShortVersionString']
+          assert tag[1:] == ET.parse('windows/PoE2HUD.csproj').findtext('.//Version')
+          PY
+      - name: Build universal macOS app and Windows x64 executable
+        run: |
+          bash scripts/build-mac.sh
+          ditto -c -k --keepParent dist/macOS/PoE2HUD.app PoE2HUD-macOS.zip
+          python3 tests/update.py
+          bash scripts/build-windows.sh
+      - name: Publish both assets together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "PoE2HUD $GITHUB_REF_NAME" --generate-notes PoE2HUD-macOS.zip dist/Windows/PoE2HUD.exe
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
