@@ -10,7 +10,7 @@ record Config{
  public bool Startup {get;set;}=true;
  public string[] Hotkeys {get;set;}=["Ctrl + Alt + O","Ctrl + Alt + R","Ctrl + Alt + P"];
 }
-class Settings:Form{
+partial class Settings:Form{
  readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PoE2HUD","settings.json");
  Config cfg=new();
  readonly Scanner scanner=new();
@@ -19,16 +19,16 @@ class Settings:Form{
  string RateFile=>Path.Combine(Path.GetDirectoryName(file),"prices.json");
  readonly System.Windows.Forms.Timer priceTimer=new(){Interval=15000};
  void StoreRates(){
-  try{history.Write(RateFile);}catch{feedback.Text="Не удалось записать кэш цен в LocalAppData.";}
+  try{history.Write(RateFile);}catch{history.Failed(CacheKey);feedback.Text="Не удалось записать кэш цен в LocalAppData.";}
  }
  async Task CheckSchedule(){
-  if(!busy&&!IsDisposed&&cfg.Startup&&history.Due(DateTimeOffset.UtcNow))await RefreshPrices();
+  if(!busy&&!IsDisposed&&cfg.Startup&&history.Next(CacheKey,RateFile,DateTimeOffset.UtcNow)<=DateTimeOffset.UtcNow)await RefreshPrices();
  }
  readonly ComboBox league=new(),unit=new();
  readonly CheckBox startup=new(),fragments=new(),abyss=new();
  readonly Label game=new(),market=new(),feedback=new(),summary=new();
  readonly TextBox[] boxes=[new(),new(),new()];
- readonly Button load=new(),changeUnit=new(),loadBar=new(),scanBar=new();
+ readonly Button load=new(),changeUnit=new(),scanBar=new();
  readonly ToolTip hints=new();
  readonly PricesLayer layer=new();
  readonly Layer probe=new(true);
@@ -88,7 +88,8 @@ class Settings:Form{
   Add(updateState,247,714,334,30,"Версия "+Updater.Current).ForeColor=dim;
   updates.Tick+=async(s,e)=>await CheckUpdate(false);
   Shown+=(s,e)=>{updates.Start();_=CheckUpdate(false);};
-  FormClosing+=(s,e)=>updates.Dispose();
+  SetupTray(autoUpdate);
+  FormClosing+=(s,e)=>{if(!e.Cancel)updates.Dispose();};
   Add(game,26,53,554,26,"Ожидание игры…").ForeColor=dim;
   Add(diagnostic,26,79,554,26,lastResult).ForeColor=gold;
   probe.Size=new Size(500,62);probe.BackColor=Color.FromArgb(21,51,60);
@@ -105,8 +106,8 @@ class Settings:Form{
   fragments.CheckedChanged+=(s,e)=>ChangeSources();
   abyss.CheckedChanged+=(s,e)=>ChangeSources();
   Add(new Label(),26,237,550,21,"Валюта, Ритуал, Экспедиция, Сущности, Делириум, Руны").ForeColor=dim;
-  Add(startup,26,260,348,34,"Автообновление раз в 12 часов");startup.Checked=cfg.Startup;
-  Add(load,400,257,177,38,"Обновить цены");load.BackColor=gold;load.ForeColor=dark;
+  Add(startup,26,260,304,34,"Автообновление раз в 12 часов");startup.Checked=cfg.Startup;
+  Add(load,339,257,238,38,"Обновить цены с poe.ninja");load.BackColor=gold;load.ForeColor=dark;
   Add(market,26,300,552,48,"Цены ещё не загружены").ForeColor=dim;
   Heading(356,"ГОРЯЧИЕ КЛАВИШИ");
   string[] names=["Показать или скрыть оверлей","Пересчитать стаки без сети","Загрузить курсы с poe.ninja"];
@@ -121,17 +122,16 @@ class Settings:Form{
   Add(feedback,26,599,550,44).ForeColor=gold;
   Add(new Button(),26,649,551,36,"Закрепить сетку валют на 30 секунд   ·   Ctrl + Alt + F8").Click+=(s,e)=>Manual();
   Add(summary,8,2,252,32,"",bar).ForeColor=gold;
-  Add(changeUnit,262,2,66,32,"⇄ "+shortNames[unit.SelectedIndex],bar).Click+=(s,e)=>unit.SelectedIndex=(unit.SelectedIndex+1)%3;
-  Add(scanBar,330,2,75,32,"↻ Стаки",bar).Click+=(s,e)=>{force=true;next=0;};
-  Add(loadBar,407,2,78,32,"↻ Курсы",bar).Click+=async(s,e)=>await RefreshPrices();
-  Add(new Button(),487,2,81,32,"Сводка",bar).Click+=(s,e)=>{expanded=!expanded;ShowDetails();};
+  Add(changeUnit,262,2,98,32,"⇄ "+shortNames[unit.SelectedIndex],bar).Click+=(s,e)=>unit.SelectedIndex=(unit.SelectedIndex+1)%3;
+  Add(scanBar,362,2,102,32,"↻ Стаки",bar).Click+=(s,e)=>{force=true;next=0;};
+  Add(new Button(),466,2,102,32,"Сводка",bar).Click+=(s,e)=>{expanded=!expanded;ShowDetails();};
   Add(detailTitle,14,8,333,32,"",details).ForeColor=gold;
   Add(new Button(),350,7,32,32,"×",details).Click+=(s,e)=>{expanded=false;ShowDetails();};
   Add(new Label(),14,44,355,25,"Дорогие стаки    ·    ~ цена за штуку",details).ForeColor=dim;
   for(int i=0;i<top.Length;i++)Add(top[i],14,72+i*30,366,29,"",details).AutoEllipsis=true;
   Add(detailTime,14,258,365,31,"",details).ForeColor=gold;
   hints.SetToolTip(scanBar,"Пересчитать сейчас без интернета. Автоматически раз в минуту.");
-  hints.SetToolTip(loadBar,"Загрузить курсы с poe.ninja и пересчитать итог");
+  hints.SetToolTip(load,"Загрузить курсы с poe.ninja и пересчитать итог");
   hints.SetToolTip(changeUnit,"Сменить валюту оценки");
   load.Click+=async(s,e)=>await RefreshPrices();
   startup.CheckedChanged+=async(s,e)=>{cfg.Startup=startup.Checked;Save();PriceStatus();await CheckSchedule();};
@@ -140,7 +140,7 @@ class Settings:Form{
   priceTimer.Tick+=async(s,e)=>await CheckSchedule();
   clock.Tick+=(s,e)=>TickScan();
   Shown+=async(s,e)=>{init=false;ApplyKeys();manualKey=Desktop.RegisterHotKey(Handle,105,0x4003,(uint)Keys.F8);if(!manualKey)feedback.Text="Ctrl + Alt + F8 занято. Используйте кнопку закрепления.";clock.Start();PriceStatus();priceTimer.Start();await CheckSchedule();};
-  FormClosing+=(s,e)=>{priceTimer.Stop();clock.Stop();Desktop.UnregisterHotKey(Handle,105);Unbind();probe.Close();layer.Close();bar.Close();details.Close();};
+  FormClosing+=(s,e)=>{if(e.Cancel)return;priceTimer.Stop();clock.Stop();Desktop.UnregisterHotKey(Handle,105);Unbind();probe.Close();layer.Close();bar.Close();details.Close();};
  }
  void SetLeagues(string[] list){
   bool save=init;init=true;
@@ -217,20 +217,21 @@ class Settings:Form{
   Save();InvalidatePrices();PriceStatus();
  }
  void PriceStatus(){
-  var schedule=cfg.Startup?$"Авто · {history.NextUtc.LocalDateTime:dd.MM HH:mm}":"Вручную";
-  market.Text=history.Cache.TryGetValue(CacheKey,out var r)?$"{r.Time:HH:mm:ss}   ·   {r.Items.Count} цен · загрузок: {downloads} · {schedule}\n{r.Warning}":"Для этой лиги нажмите «Обновить цены».";
+  var schedule=cfg.Startup?$"Авто · {history.Next(CacheKey,RateFile,DateTimeOffset.UtcNow).LocalDateTime:dd.MM HH:mm}":"Вручную";
+  market.Text=history.Cache.TryGetValue(CacheKey,out var r)?$"{r.Time:HH:mm:ss}   ·   {r.Items.Count} цен · загрузок: {downloads} · {schedule}\n{r.Warning}":"Для этой лиги нажмите «Обновить цены с poe.ninja».";
  }
  async Task RefreshPrices(){
   if(busy||IsDisposed)return;
-  downloads++;busy=true;history.Schedule(DateTimeOffset.UtcNow);StoreRates();loadBar.Enabled=false;loadBar.Text="Загрузка…";fragments.Enabled=abyss.Enabled=league.Enabled=load.Enabled=false;market.Text="Загружаю список лиг и цены…";
+  downloads++;busy=true;fragments.Enabled=abyss.Enabled=league.Enabled=load.Enabled=false;market.Text="Загружаю список лиг и цены…";
   try{
    var names=await Market.Leagues();if(IsDisposed)return;
    string oldLeague=cfg.League;SetLeagues(names);Save();if(oldLeague!=cfg.League)InvalidatePrices();
    var prices=await Market.Load(cfg.League,cfg.Fragments,cfg.Abyss);if(IsDisposed)return;
-   history.Cache[CacheKey]=prices;history.Schedule(DateTimeOffset.UtcNow);StoreRates();PriceStatus();revision++;force=true;
+   history.Loaded(CacheKey,prices);StoreRates();PriceStatus();revision++;force=true;
   }catch(Exception e){
+   history.Failed(CacheKey);
    if(!IsDisposed)market.Text="Ошибка poe.ninja. "+(history.Cache.TryGetValue(CacheKey,out var old)?$"Курсы на {old.Time:HH:mm:ss} сохранены.":"Нет данных.")+"\n"+e.Message;
-  }finally{busy=false;if(!IsDisposed){loadBar.Enabled=true;loadBar.Text="↻ Курсы";fragments.Enabled=abyss.Enabled=league.Enabled=load.Enabled=true;}}
+  }finally{busy=false;if(!IsDisposed){fragments.Enabled=abyss.Enabled=league.Enabled=load.Enabled=true;}}
  }
  async void TickScan(){
   if(manualEnd!=0&&manualEnd<=Environment.TickCount64){manualEnd=0;InvalidatePrices();feedback.Text="Автоматический поиск включён.";}

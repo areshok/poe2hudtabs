@@ -1,0 +1,24 @@
+var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+var now=DateTimeOffset.UtcNow;
+const string key="Standard|True|True";
+bool Due(PriceHistory h,string k=key)=>h.Next(k,file,now)<=now;
+void Check(bool ok){if(!ok)throw new Exception("Cache test failed");}
+try{
+ var h=PriceHistory.Read(file);
+ Check(Due(h));
+ var rates=new Rates(new(){{"chaos",new("Chaos",1)}},"",now.LocalDateTime);
+ h.Loaded(key,rates);
+ h.Write(file);
+ h=PriceHistory.Read(file);
+ Check(!Due(h)&&Due(h,"Test"));
+ File.SetLastWriteTimeUtc(file,now.AddHours(-13).UtcDateTime);
+ Check(Due(h));
+ h.Loaded(key,rates with{Time=now.AddHours(-13).LocalDateTime});
+ h.Write(file);
+ Check(Due(h));
+ h.Failed(key);
+ Check(!Due(h)&&Due(PriceHistory.Read(file)));
+ File.WriteAllText(file,"broken");
+ Check(Due(PriceHistory.Read(file)));
+ Console.WriteLine("Price cache tests passed");
+}finally{File.Delete(file);}

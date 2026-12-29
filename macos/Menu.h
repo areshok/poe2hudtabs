@@ -84,7 +84,7 @@ static HUDMenu *controller;
   pick.submenu=screens;
   pick.state=selectedDisplay?NSControlStateValueOn:NSControlStateValueOff;
   [menu addItem:NSMenuItem.separatorItem];
-  NSArray *labels=@[@"Настройки…",muted?@"Включить оверлей":@"Выключить оверлей",@"Пересчитать стаки",@"Обновить курсы"];
+  NSArray *labels=@[@"Настройки…",muted?@"Включить оверлей":@"Выключить оверлей",@"Пересчитать стаки",@"Обновить цены с poe.ninja"];
   SEL actions[]={@selector(settings:),@selector(toggleHUD:),@selector(scan:),@selector(rates:)};
   for(int i=0;i<4;i++)[menu addItemWithTitle:labels[i] action:actions[i] keyEquivalent:@""].target=self;
  }

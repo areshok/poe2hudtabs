@@ -80,15 +80,15 @@ static void drawHUD(NSDictionary *d){
  NSString *meta=[NSString stringWithFormat:@"%@  ·  %@ ст.  ·  без цены %ld",info[@"title"]?:@"Тайник",info[@"count"]?:@0,(long)missing];
  caption(v,meta,14,28,232,11,missing?0xffba83:0x9caec2);
  caption(v,info[@"value"]?:d[@"summary"],13,3,226,17,0xffdb94);
- NSArray *titles=@[d[@"unit"]?:@"⇄",@"Стаки",@"Курсы",@"Сводка"];
- NSArray *tips=@[@"Сменить валюту оценки",@"Пересчитать без сети",d[@"status"]?:@"Обновить цены",@"Открыть или закрыть сводку"];
- for(int i=0;i<5;i++){
- BOOL close=i==4;
- PriceButton *b=[[PriceButton alloc]initWithFrame:close?NSMakeRect(310,306,30,30):NSMakeRect(239+i*79,9,74,32)];
+ NSArray *titles=@[d[@"unit"]?:@"⇄",@"Стаки",@"Сводка"];
+ NSArray *tips=@[@"Сменить валюту оценки",@"Пересчитать без сети",@"Открыть или закрыть сводку"];
+ for(int i=0;i<4;i++){
+ BOOL close=i==3;
+ PriceButton *b=[[PriceButton alloc]initWithFrame:close?NSMakeRect(310,306,30,30):NSMakeRect(239+i*106,9,100,32)];
  b.bordered=NO;b.title=close?@"×":titles[i];
- b.attributedTitle=[[NSAttributedString alloc]initWithString:b.title attributes:@{NSForegroundColorAttributeName:rgb(i==3?0x15181c:0xe6edf7),NSFontAttributeName:[NSFont boldSystemFontOfSize:13]}];
- skin(b,i==3?0xe4bf7c:0x222c39,i==3?0xffdb94:0x344354,6);
- b.tag=i==0?1:i==1?2:i==2?0:3;b.toolTip=close?@"Закрыть":tips[i];b.target=b;b.action=@selector(requestRates:);
+ b.attributedTitle=[[NSAttributedString alloc]initWithString:b.title attributes:@{NSForegroundColorAttributeName:rgb(i==2?0x15181c:0xe6edf7),NSFontAttributeName:[NSFont boldSystemFontOfSize:13]}];
+ skin(b,i==2?0xe4bf7c:0x222c39,i==2?0xffdb94:0x344354,6);
+ b.tag=i==0?1:i==1?2:3;b.toolTip=close?@"Закрыть":tips[i];b.target=b;b.action=@selector(requestRates:);
  if(!close)[v addSubview:b];
  else{
  NSView *card=details.contentView;
@@ -285,7 +285,7 @@ int main(){@autoreleasepool{
  [panel setFrameTopLeftPoint:NSMakePoint(NSMaxX(r)-430,NSMaxY(r)-30)];
  PriceButton *button=[[PriceButton alloc]initWithFrame:NSMakeRect(10,6,162,32)];
  button.bezelStyle=NSBezelStyleRounded;
- button.title=@"Обновить курсы";
+ button.title=@"Цены с poe.ninja ↻";
  button.target=button;button.action=@selector(requestRates:);
  [panel.contentView addSubview:button];
  NSTextField *status=[NSTextField labelWithString:@"Загрузка…"];

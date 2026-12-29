@@ -84,47 +84,76 @@ events=queue.Queue()
 marketLock=threading.Lock()
 chosen=folder/'.league'
 priceFile=folder/'.prices.json'
+PRICE_TTL=12*60*60
+# Failed attempts must not change the stored age of a successful download.
+retryAfter={}
+deadline=0
 try:
     state=json.loads(priceFile.read_text())
     names=state['names']
     cache=state['cache']
-    deadline=float(state['deadline'])
-    failed=state.get('failed',False)
     if not isinstance(names,list) or not isinstance(cache,dict):raise ValueError()
+    updated=state.get('updated',{})
+    if not isinstance(updated,dict):updated={}
+    # Pre-1.15.1 caches store only local day/month/time, without a year.
+    for league,entry in list(cache.items()):
+        if not (isinstance(entry,list) and len(entry)==3 and isinstance(entry[0],dict) and entry[0]):
+            del cache[league]
+            continue
+        if league not in updated and not state.get('failed'):
+            import datetime
+            now=datetime.datetime.now()
+            try:
+                stamp=datetime.datetime.strptime(str(now.year)+' '+entry[1],'%Y %d.%m %H:%M')
+                if stamp>now:stamp=stamp.replace(year=now.year-1)
+                updated[league]=min(stamp.timestamp(),priceFile.stat().st_mtime)
+            except (OSError,ValueError,TypeError):pass
 except (OSError,ValueError,TypeError,KeyError):
-    names,cache,deadline,failed=[],{},0,False
+    names,cache,updated=[],{},{}
 permit=threading.Event()
 def savePrices():
     tmp=priceFile.with_suffix('.tmp')
-    tmp.write_text(json.dumps(dict(names=names,cache=cache,deadline=deadline,failed=failed)))
+    tmp.write_text(json.dumps(dict(names=names,cache=cache,updated=updated)))
     tmp.replace(priceFile)
 
+def expires(league,now):
+    if league not in cache:return 0
+    try:
+        stamp=min(float(updated[league]),priceFile.stat().st_mtime)
+        return stamp+PRICE_TTL if 0<stamp<=now else 0
+    except (OSError,KeyError,ValueError,TypeError):return 0
+
 def market(index):
-    global names,deadline,failed
+    global names,deadline
     with marketLock:
         saved=names[index] if 0<=index<len(names) else chosen.read_text().strip() if chosen.exists() else ''
-        update=permit.is_set() or time.time()>=deadline
+        name=saved if saved in names else 'Standard'
+        now=time.time()
+        deadline=max(expires(name,now),retryAfter.get(name,0))
+        manual=permit.is_set()
         permit.clear()
-        if update:
-            deadline=time.time()+43200
-            failed=True
+        if testing:deadline=now+3600
+        elif manual or now>=deadline:
             try:
                 fresh=leagues()
-                if not fresh:raise ValueError()
+                if not fresh:raise ValueError('Нет лиг')
                 names=fresh
                 if 'Standard' not in names:names.append('Standard')
-                target=saved if saved in names else 'Standard'
-                values,warnings=prices(target)
-                if not values:raise ValueError()
-                cache[target]=(values,time.strftime('%d.%m %H:%M'),warnings)
-                failed=False
-            except Exception as exc:print('Ошибка poe.ninja',exc,flush=True)
-            try:savePrices()
-            except OSError as exc:print('Ошибка сохранения курсов',exc,flush=True)
-        name=saved if saved in names else 'Standard'
+                name=saved if saved in names else 'Standard'
+                values,warnings=prices(name)
+                if not values:raise ValueError('Нет цен')
+                updated[name]=time.time()
+                cache[name]=(values,time.strftime('%d.%m %H:%M'),warnings)
+                savePrices()
+                retryAfter.pop(name,None)
+                deadline=updated[name]+PRICE_TTL
+            except Exception as exc:
+                print('Ошибка обновления цен',exc,flush=True)
+                deadline=time.time()+PRICE_TTL
+                retryAfter[name]=deadline
         if names and (not chosen.exists() or chosen.read_text().strip()!=name):chosen.write_text(name)
         values,stamp,warnings=cache.get(name,({},'',[]))
-        return dict(warnings=warnings,names=names,name=name,values=values,stamp=stamp,failed=failed,deadline=deadline)
+        return dict(warnings=warnings,names=names,name=name,values=values,stamp=stamp,failed=name in retryAfter,deadline=deadline)
 
 busy=False
 store=folder/'.tabs.json'
@@ -160,7 +189,7 @@ page=r"""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport co
 <div><label>Что оцениваем<select id=x></select></label><label>Количество в стаке<input id=q type=number min=1 value=10></label></div>
 <div><label>В чём показать стоимость<select id=y></select></label><label>Своя цена за штуку<input id=m inputmode=decimal placeholder="Авто · poe.ninja"></label></div>
 <article>Стоимость стака<strong id=t>—</strong><span id=u></span></article>
-<button id="loadRates">Обновить курсы poe.ninja</button><p id=s role=status></p><details><summary>Все загруженные курсы</summary><pre style="white-space:pre-wrap" id="ratesList"></pre></details><label><input id="onlyGame" type="checkbox" checked style="width:auto"> Показывать только в активной PoE 2</label><button id="testHUD">Тест поверх игры · 10 секунд</button><p id="hudState"></p><button id="toggle">Показать / скрыть оверлей</button>
+<button id="loadRates">Обновить цены с poe.ninja</button><p id=s role=status></p><details><summary>Все загруженные курсы</summary><pre style="white-space:pre-wrap" id="ratesList"></pre></details><label><input id="onlyGame" type="checkbox" checked style="width:auto"> Показывать только в активной PoE 2</label><button id="testHUD">Тест поверх игры · 10 секунд</button><p id="hudState"></p><button id="toggle">Показать / скрыть оверлей</button>
 <details style="margin-top:18px"><summary style="cursor:pointer">Горячая клавиша оверлея</summary>
 <p>Выберите сочетание для показа и скрытия окна поверх игры. Буква соответствует английской раскладке.</p>
 <div><select aria-label="Модификаторы" id="mod"></select><select aria-label="Буква" id="letter"></select></div>
@@ -826,7 +855,7 @@ function render(){
  return ['Тайник','Вкладка не распознана','Проверьте выделение заголовка']
  }
  if(auto&&reading)return [l.value,'Читаю стаки…','Локальное распознавание']
- if(!tab&&!data[y.value])return [l.value||'Тайник','Нет курсов','Нажмите «Обновить курсы»']
+ if(!tab&&!data[y.value])return [l.value||'Тайник','Нет курсов','Обновите цены в меню ромба']
  if(!tab){el('total').textContent='Выберите вкладку или создайте новую';return null}
  let sum=0,missing=0,lines=[],warnings=[],unknown=0,noRate=0
  const base=data[y.value]
@@ -872,7 +901,7 @@ function render(){
  const filled=tab.rows.filter(r=>!r.empty).length
  const total=!base?'Нет курсов':!filled?'Нет стаков':missing===filled?'Нет оценки':(missing?'Часть ≈ ':'≈ ')+fmt(sum)+' '+base[0]
  const info=missing?[unknown?'Без числа: '+unknown:'',noRate?'Без курса: '+noRate:''].filter(Boolean).join(' · '):filled+' стаков'
- const hint=!base?'Нажмите «Обновить курсы»':!tab.rows.length?'Добавьте стаки в браузере':auto&&!tab.rows.some(r=>r.box)?'Отметьте области чисел':missing?'Пропуски исключены из суммы':''
+ const hint=!base?'Обновите цены в меню ромба':!tab.rows.length?'Добавьте стаки в браузере':auto&&!tab.rows.some(r=>r.box)?'Отметьте области чисел':missing?'Пропуски исключены из суммы':''
  el('total').textContent=[total,info,hint].filter(Boolean).join(' · ')
  return [tab.name+' · '+l.value,total,info,...(hint?[hint]:[]),...warnings,...lines]
 }
@@ -1210,7 +1239,7 @@ function calc(){
 }
 function calculate(){
  t.textContent='—';u.textContent=''
- if(!data[x.value]||!data[y.value]){u.textContent='Нет курса. Нажмите «Обновить курсы» в оверлее.';return}
+ if(!data[x.value]||!data[y.value]){u.textContent='Нет курса. Обновите цены в меню ромба.';return}
  const unit=data[y.value][0],rate=data[x.value][1]/data[y.value][1],manual=m.value.trim(),price=manual?Number(manual.replace(',','.')):rate
  if(!Number.isSafeInteger(+q.value)||+q.value<1){u.textContent='Введите целое количество больше нуля';return}
  if(!(price>0&&Number.isFinite(price*q.value))){u.textContent='Введите положительную цену';return}
@@ -1234,7 +1263,7 @@ async function refresh(){
  rateStatus=(market.failed?'Ошибка · ':'')+(market.stamp?'Курсы на '+market.stamp:'Нет курсов')
  if(!ids.length){
  x.replaceChildren();y.replaceChildren()
- s.textContent=market.failed?'Не удалось получить цены с poe.ninja. Повторите запрос в оверлее.':'Для выбранной лиги нажмите «Обновить курсы» в оверлее.'
+ s.textContent=market.failed?'Не удалось получить цены с poe.ninja. Повторите запрос в оверлее.':'Для выбранной лиги обновите цены в меню ромба.'
  calc();return
  }
  ;[x,y].forEach((el,i)=>{el.replaceChildren();for(const id of ids)if(!i||data[id][2]==='Currency')el.add(new Option(data[id][0],id));if(data[old[i]])el.value=old[i];else m.value=''})
@@ -1325,7 +1354,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=page.encode()
             elif self.path=='/events':
                 try:fired=events.get(timeout=24)
-                except queue.Empty:fired='scheduled' if time.time()>=deadline else None
+                except queue.Empty:fired='scheduled' if deadline and time.time()>=deadline else None
                 body=json.dumps(fired).encode()
             elif self.path.startswith('/market/'):
                 body=json.dumps(market(int(self.path[8:]))).encode()

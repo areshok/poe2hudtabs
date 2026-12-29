@@ -45,10 +45,22 @@ static class Market{
 }
 
 sealed class PriceHistory{
- public DateTimeOffset NextUtc {get;set;}
+ static readonly TimeSpan Lifetime=TimeSpan.FromHours(12);
+ readonly Dictionary<string,DateTimeOffset> retryAfter=new();
+ public DateTimeOffset Next(string key,string file,DateTimeOffset now){
+  if(retryAfter.TryGetValue(key,out var retry)&&retry>now)return retry;
+  if(!Cache.TryGetValue(key,out var rates)||rates.Items.Count==0||!File.Exists(file))return now;
+  var stamp=new DateTimeOffset(rates.Time.ToUniversalTime());
+  var modified=new DateTimeOffset(File.GetLastWriteTimeUtc(file));
+  if(modified<stamp)stamp=modified;
+  return stamp>now?now:stamp+Lifetime;
+ }
+ public void Failed(string key)=>retryAfter[key]=DateTimeOffset.UtcNow+Lifetime;
+ public void Loaded(string key,Rates rates){
+  Cache[key]=rates;
+  retryAfter.Remove(key);
+ }
  public Dictionary<string,Rates> Cache {get;set;}=new();
- public bool Due(DateTimeOffset now)=>now>=NextUtc;
- public void Schedule(DateTimeOffset now)=>NextUtc=now.AddHours(12);
  public static PriceHistory Read(string file){
   try{
    var v=JsonSerializer.Deserialize<PriceHistory>(File.ReadAllText(file));
