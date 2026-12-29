@@ -1,4 +1,4 @@
-PoE2HUD 1.15.3 · macOS 14+ · Apple Silicon и Intel
+PoE2HUD 1.15.4 · macOS 14+ · Apple Silicon и Intel
 Требуется Python 3.9+ (python.org или Homebrew). Пакеты pip не нужны.
 
 Завершите прежнюю версию через Ctrl+C в её Терминале. Запустите PoE2HUD.app.

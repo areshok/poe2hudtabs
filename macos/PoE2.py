@@ -1210,9 +1210,26 @@ function stashOpen(c){
  }
  return gold/n
  }
+ // The Skills panel has the same gold title plate. Require the paired
+ // bright marks on the left tab arrow, with a dark gap and dark margins.
+ const arrow=y=>{
+ for(const z of new Set([1,h/1080,h/1000])){
+ const at=(x,t,dx,dy)=>p[4*((t+Math.round(dy*z))*w+x+Math.round(dx*z))+1]
+ for(let t=y+Math.round(26*z);t<=Math.min(rows-1-Math.ceil(6*z),y+Math.round(49*z));t++){
+ for(let x=Math.ceil(6*z);x<Math.round(39*z);x++){
+ if(at(x,t,0,0)<115||at(x,t,7,0)<115)continue
+ const ink=Math.min(at(x,t,0,0),at(x,t,7,0),at(x,t,0,1),at(x,t,7,1))
+ if(ink<95)continue
+ const dark=Math.max(at(x,t,-5,0),at(x,t,3,0),at(x,t,11,0),at(x,t,7,-5),at(x,t,7,5))
+ if(dark<90&&ink-dark>48)return true
+ }
+ }
+ }
+ return false
+ }
  const gap=Math.round(h*.019)
  for(let y=Math.round(h*.032);y<rows-gap;y+=2){
- if(band(y)>.56&&band(y+4)>.48&&band(y-gap)<.32&&band(y+gap)<.32)return true
+ if(band(y)>.56&&band(y+4)>.48&&band(y-gap)<.32&&band(y+gap)<.32&&arrow(y))return true
  }
  return false
 }
