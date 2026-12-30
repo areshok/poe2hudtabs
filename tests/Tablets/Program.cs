@@ -19,6 +19,13 @@ foreach(string arg in args){
  var pixels=raw[(i+1)..];
  for(int j=0;j<pixels.Length;j+=4)(pixels[j],pixels[j+2])=(pixels[j+2],pixels[j]);
  var result=scanner.Scan(pixels,wh[0],wh[1],false,false,1000,out _);
+ if(spec.Length==2&&spec[1]=="ess"){
+  Check(result?.Name=="Сущности");
+  if(path.Contains("f64d"))Check(result.Items.Any(i=>i.Id=="greater-essence-of-the-body"&&i.Count==25));
+  else foreach(var (id,n) in new[]{("essence-of-thawing",1),("greater-essence-of-abrasion",20),("essence-of-delirium",1)})
+   Check(result.Items.Any(i=>i.Id==id&&i.Count==n));
+  continue;
+ }
  Console.WriteLine($"{result?.Name}: {result?.Items.Count}, unknown {result?.Items.Count(i=>i.Id=="?")}");
  if(spec.Length==3&&spec[1]=="collection"){
   Check(result.Collection&&result.Items.Select(i=>i.Id).SequenceEqual(spec[2].Split('|').Select(k=>"unique:"+k)));

@@ -39,7 +39,21 @@ static HUDMenu *controller;
 
  [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
 }
+-(void)editWindowTitle:(id)sender {
+ NSAlert *alert=[NSAlert new];
+ alert.messageText=@"Заголовок окна игры";
+ alert.informativeText=@"Введите точный заголовок окна. Пустое поле вернёт Path of Exile 2. Сохранение включит автоопределение.";
+ NSTextField *field=[[NSTextField alloc]initWithFrame:NSMakeRect(0,0,320,26)];
+ field.stringValue=windowTitle();alert.accessoryView=field;
+ [alert addButtonWithTitle:@"Сохранить"];[alert addButtonWithTitle:@"Отмена"];
+ [NSApp activateIgnoringOtherApps:YES];
+ alert.window.initialFirstResponder=field;
+ if([alert runModal]!=NSAlertFirstButtonReturn)return;
+ [NSUserDefaults.standardUserDefaults setObject:[field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] forKey:@"PoE2WindowTitle"];
+ [self source:nil];
+}
 -(void)source:(NSMenuItem *)item {
+ gameOwner=0;
  [video stop];video=nil;captureDenied=NO;
  pickedWindow=nil;pickedID=0;
  selectedDisplay=[item.representedObject unsignedIntValue];
@@ -66,6 +80,7 @@ static HUDMenu *controller;
   [menu addItemWithTitle:@"Разрешения записи экрана…" action:@selector(permissions:) keyEquivalent:@""].target=self;
   [menu addItem:NSMenuItem.separatorItem];
   NSMenuItem *automatic=[menu addItemWithTitle:@"Автоопределение окна PoE 2" action:@selector(source:) keyEquivalent:@""];
+  [menu addItemWithTitle:@"Заголовок окна игры…" action:@selector(editWindowTitle:) keyEquivalent:@""].target=self;
   automatic.target=self;automatic.state=(selectedDisplay||pickedWindow)?NSControlStateValueOff:NSControlStateValueOn;
   if(@available(macOS 15.2,*)){
    NSMenuItem *manual=[menu addItemWithTitle:@"Выбрать окно PoE 2 через macOS…" action:@selector(pickGame:) keyEquivalent:@""];

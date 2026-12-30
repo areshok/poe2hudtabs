@@ -355,6 +355,7 @@ function locate(p,w,h){
  const errors=pattern.map((r,i)=>score(a,b,c,[i],1))
  return {a,b,c,best,errors}
 }
+const altDigits=[[1,4,[0,1,2,3,0,1,0,5,0,0,122,118,139,224,252,216,135,124,228,225,10,0,223,223,8,0,221,221,10,0,223,223,10,0,223,223,8,0,223,223,12,0,219,225,5,0,220,219,7,0,0,0]],[2,8,[2,3,1,1,1,1,1,1,2,4,0,0,0,0,0,0,2,2,0,150,176,124,0,0,3,103,241,199,203,254,203,2,2,103,218,3,0,203,249,0,2,3,0,0,1,187,255,0,3,4,8,7,0,213,215,0,3,4,9,5,130,248,123,1,3,3,5,0,238,163,5,3,0,3,4,205,200,2,2,5,0,0,208,161,3,7,0,0,0,133,252,251,253,255,255,153,0,0,0,2,0,5,0,0]],[3,7,[1,0,0,0,0,7,7,0,98,166,159,95,2,8,137,245,194,200,249,165,0,139,207,4,0,223,230,0,0,2,0,0,232,211,1,8,6,0,196,218,0,0,5,4,134,220,239,163,1,11,6,0,0,221,245,104,9,8,6,2,191,254,141,3,9,0,0,200,255,100,0,2,2,121,241,204,0,126,178,214,250,187,0,45,103,131,123,1,0,35,39]],[4,8,[0,0,3,3,1,0,0,0,0,6,8,0,1,184,0,11,7,9,5,2,225,252,3,9,9,0,4,184,220,251,2,7,5,0,123,218,188,252,0,5,3,2,222,138,188,252,0,5,0,132,225,3,188,252,0,5,0,218,137,0,188,252,0,6,138,246,220,222,243,255,225,183,122,189,188,186,222,250,171,103,0,0,0,3,182,253,1,0,6,8,7,2,188,255,0,71,6,4,9,0,106,137,0,35]],[6,7,[3,2,0,0,3,0,0,3,4,116,203,217,176,0,0,168,255,183,135,159,196,0,241,187,0,0,0,0,171,255,0,0,0,2,33,224,224,141,182,187,151,0,222,236,155,137,203,254,149,252,223,6,0,0,232,217,227,227,0,32,0,221,218,210,250,3,46,0,208,197,135,249,179,0,0,242,130,5,188,254,204,227,158,0,2,0,0,134,0,0,5]],[0,8,[5,4,4,5,6,6,6,6,1,1,1,1,2,2,2,2,11,0,2,102,174,152,5,1,33,1,201,236,196,241,242,121,0,168,238,0,1,100,251,214,1,240,162,0,46,5,183,252,103,248,138,1,50,0,137,252,133,249,131,0,127,0,0,255,120,254,154,0,207,0,123,253,0,246,204,0,134,0,157,243,0,201,246,119,0,1,237,170,24,0,216,245,215,230,175,0,0,0,0,91,137,0,0,0]],[0,8,[5,3,4,4,5,5,7,7,1,1,2,2,3,3,3,3,19,5,3,108,174,154,0,0,49,2,195,237,191,248,248,121,0,176,242,0,0,98,244,219,0,242,166,0,117,3,185,242,104,253,142,2,157,1,130,253,134,254,135,0,184,0,0,248,118,255,157,1,239,0,114,249,0,249,208,1,167,0,158,247,0,203,253,124,2,2,239,173,38,0,220,245,222,232,181,0,0,0,0,102,144,0,0,0]],[5,7,[5,2,6,10,7,3,7,0,0,0,0,0,0,3,0,96,134,136,136,131,0,0,225,245,255,246,218,0,4,223,1,0,0,1,4,0,227,0,0,0,90,22,0,245,216,212,162,0,12,24,0,0,171,250,194,0,0,0,113,0,219,251,0,0,0,177,0,183,247,123,0,0,72,0,200,236,0,28,0,0,114,240,186,0,0,147,188,231,178,0,0]],[7,7,[4,7,5,6,11,3,0,0,3,2,2,0,0,0,121,134,136,135,134,133,0,138,243,253,255,253,251,134,0,0,130,129,173,235,0,125,93,0,0,228,167,0,160,170,0,137,244,0,62,102,130,0,199,179,0,126,138,0,101,250,94,0,41,169,0,190,199,0,132,33,86,0,242,131,0,204,154,4,161,229,0,83,146,0,0,234,150,0,112,0,0]],[5,7,[7,13,19,15,14,18,9,27,0,0,0,2,0,20,0,102,129,137,136,137,0,0,224,248,252,255,213,0,0,227,1,0,0,0,87,7,234,0,0,0,117,178,0,239,218,215,160,4,93,0,0,0,171,249,193,0,0,0,95,0,212,253,0,0,0,173,0,180,251,134,0,181,110,0,206,246,0,92,0,0,121,249,184,0,0,153,192,238,185,0,69]]]
 function digitsAt(p,w,x,y,z,neutral=false,rune=false){
  const a=[],white=[]
  for(let j=-25;j<=-8;j++)for(let i=-25;i<19;i++){
@@ -366,8 +367,8 @@ function digitsAt(p,w,x,y,z,neutral=false,rune=false){
  let start=5,out='',lo=1
  for(let idx=0;idx<5;idx++){
  let best=0,end,digit,ink=0,rows=0
- for(let n=0;n<10;n++){
- let [width,b]=glyphs[n]
+ for(let n=0;n<10+(neutral?altDigits.length:0);n++){
+ const [id,width,b]=n<10?[n,...glyphs[n]]:altDigits[n-10]
  for(let dy=0;dy<=4;dy++)for(let dx=start-2;dx<=start+(idx?1:2);dx++){
  let ab=0,aa=0,bb=0
  for(let i=0;i<b.length;i++){
@@ -376,7 +377,8 @@ function digitsAt(p,w,x,y,z,neutral=false,rune=false){
  }
  let score=2*ab/(aa+bb)
  if(score>best){
- best=score;end=dx+width+1;digit=n;ink=0;rows=0
+ if(n>=10&&score<.90)continue
+ best=score;end=dx+width+1;digit=id;ink=0;rows=0
  let last=-1
  for(let m=0;m<b.length;m++){
  const line=Math.floor(m/width)
@@ -758,9 +760,9 @@ function readGrid(c){
  if(tab.gridPreset!=='delirium'&&tab.gridPreset!=='expedition'&&!darkSlot(p,c.width,x+w/2,y+h/2,scale)){
  const ess=tab.gridPreset==='essences'
  let high=0;n=''
- for(let dx of (ess?[2,3,4]:[-2,-1,0]))for(let dy of (ess?[1,3,5]:[-3,-1,1])){
+ for(let dx of (ess?[-2,-1,0,1,2,3,4]:[-2,-1,0]))for(let dy of (ess?[-3,-2,-1,0,1,2,3,4,5]:[-3,-1,1])){
  const [v,q]=digitsAt(p,c.width,x+(27+dx)*scale,y+(27+dy)*scale,scale,true,runePages.includes(tab.gridPreset))
- if(v&&q>high){high=q;n=v}
+ if(v&&q>.76&&q+.06*v.length>high){high=q+.06*v.length;n=v}
  }
  }
  const blank=darkSlot(p,c.width,x+w/2,y+h/2,scale)
@@ -1088,7 +1090,7 @@ function socketFit(p,w,h,layout,n,kind){
  for(const z of new Set([1,h/1080])){
  if(z<.85||z>1.3)continue
  const offsets=points.map(([x,y])=>[Math.round(x*z),Math.round(y*z)])
- const radius=Math.round(28*z)
+ const radius=Math.round((kind==='essences'?25:28)*z)
  function edge(i,d){
  const v=p[i+1]-p[i+d+1]
  return v>32&&p[i+d+1]<38?1:0
@@ -1273,10 +1275,13 @@ function stashOpen(c){
  }
  return false
  }
+ // A clipped title or a second tab row still has the stash arrow.
+ // Require a matching grid before accepting this weaker header.
  const gap=Math.round(h*.019)
  for(let y=Math.round(h*.032);y<rows-gap;y+=2){
  if(band(y)>.56&&band(y+4)>.48&&band(y-gap)<.32&&band(y+gap)<.32&&arrow(y))return true
  }
+ if(arrow(0)||arrow(Math.round(h*.016)))return 'tabs'
  return false
 }
 function clearStash(){
@@ -1317,9 +1322,11 @@ async function scan(force=false){
  return
  }
  if(tab?.tablet){tab=null;clearStash()}
- if(!stashOpen(c)){clearStash();return}
+ const opened=stashOpen(c)
+ if(!opened){clearStash();return}
  const header=runeHeader(pixels,c.width,c.height)
  const aligned=header?selectRune(c,header):matchSockets(pixels,c.width,c.height,book[l.value],c)
+ if(opened==='tabs'&&aligned<0){clearStash();return}
  let scores=aligned>=0?[[0,aligned]]:book[l.value].map((v,i)=>{
  if(v.gridPreset)return [gridScore(c,v),i]
  if(!v.sig||!v.rows.length)return [999,i]

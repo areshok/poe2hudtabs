@@ -8,6 +8,11 @@ static NSString *captureStatus;
 static BOOL captureDenied;
 static SCContentFilter *pickedWindow;
 static CGWindowID pickedID;
+static pid_t gameOwner;
+static NSString *windowTitle(void){
+ NSString *title=[NSUserDefaults.standardUserDefaults stringForKey:@"PoE2WindowTitle"];
+ return title.length?title:@"Path of Exile 2";
+}
 static BOOL allowed(void);
 static NSInteger captureGeneration;
 static NSPanel *details;
@@ -180,26 +185,33 @@ static void captureGame(NSNumber *ticket,BOOL ask){
   if(!pickedWindow&&(captureDenied||!CGPreflightScreenCaptureAccess())){
    captureReply(ticket,@"permission",nil);return;
   }
-  // Resolve the Wine process rather than trusting its generic window title.
+  // Prefer an exact title, with process detection for wrappers that omit it.
   NSArray *windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID));
   CGWindowID target=0;
   pid_t owner=0;
   CGFloat area=0;
+  BOOL exact=NO;
+  NSString *wanted=windowTitle();
   CGDirectDisplayID displayID=selectedDisplay;
   if(displayID&&!allowed()){captureReply(ticket,@"foreground",nil);return;}
   __block CGRect gameRect=CGRectZero;
   if(!displayID)for(NSDictionary *info in windows){
    CGRect rect;
    if(!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[@"kCGWindowBounds"],&rect))continue;
-   if(rect.size.width<640||rect.size.height<400||rect.size.width*rect.size.height<=area)continue;
+   if(rect.size.width<640||rect.size.height<400)continue;
    pid_t pid=[info[@"kCGWindowOwnerPID"] intValue];
    NSString *name=[info[@"kCGWindowOwnerName"] lowercaseString];
-   if(!([name containsString:@"wine"]||[name containsString:@"exile"]||[name containsString:@"sikarugir"]))continue;
-   if(!gameProcess(pid))continue;
+   if(pid==getpid()||pid<=0)continue;
    if(pickedWindow&&[info[@"kCGWindowNumber"] unsignedIntValue]!=pickedID)continue;
+   NSString *title=[info[@"kCGWindowName"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+   BOOL match=title.length&&[title caseInsensitiveCompare:wanted]==NSOrderedSame;
+   if((exact&&!match)||(match==exact&&rect.size.width*rect.size.height<=area))continue;
+   if(!pickedWindow&&!match&&(!([name containsString:@"wine"]||[name containsString:@"exile"]||[name containsString:@"sikarugir"])||!gameProcess(pid)))continue;
+   exact=match;
    gameRect=rect;
    target=[info[@"kCGWindowNumber"] unsignedIntValue];owner=pid;area=rect.size.width*rect.size.height;
   }
+  if(!displayID)gameOwner=owner;
   if(!target&&!displayID){captureReply(ticket,@"waiting",nil);return;}
   SCContentFilter *chosen=pickedWindow;
   if(chosen){
@@ -265,6 +277,7 @@ static BOOL allowed(void){
  NSRunningApplication *a=NSWorkspace.sharedWorkspace.frontmostApplication;
  static pid_t last=-1;static BOOL game;
  if(!a)return NO;
+ if(gameOwner>0&&a.processIdentifier==gameOwner)return YES;
  if(last!=a.processIdentifier){
  last=a.processIdentifier;
  game=([a.localizedName.lowercaseString containsString:@"wine"]||[a.executableURL.lastPathComponent.lowercaseString containsString:@"wine"]||[a.localizedName.lowercaseString containsString:@"exile"]||[a.bundleIdentifier isEqual:@"com.GGG.PathOfExile2"])&&gameProcess(last);

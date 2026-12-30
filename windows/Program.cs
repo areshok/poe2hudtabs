@@ -69,7 +69,7 @@ partial class Settings:Form{
  async Task CheckUpdate(bool manual){
   if(IsDisposed||!update.Enabled||(!manual&&!cfg.AutoUpdate))return;
   update.Enabled=false;updateState.Text="Проверяю GitHub…";
-  try{updateState.Text=await Updater.Check(()=>!IsDisposed&&(manual||cfg.AutoUpdate));}
+  try{updateState.Text=await Updater.Check(()=>!IsDisposed&&(manual||cfg.AutoUpdate),text=>{if(!IsDisposed)updateState.Text=text;});}
   catch(Exception e){updateState.Text="Не удалось обновить приложение";hints.SetToolTip(updateState,e.Message);
    if(manual&&!IsDisposed)MessageBox.Show(this,e.Message,"Обновление PoE2HUD");}
   finally{if(!IsDisposed)update.Enabled=true;}

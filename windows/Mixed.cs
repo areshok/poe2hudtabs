@@ -50,7 +50,10 @@ partial class Scanner {
   int err=0,t=0;
   foreach(int j in new[]{54,65,73,82,94,105,117,129,135,156,169,179,191,201,222})
    for(int i=44;i<594;i+=7)err+=Math.Abs(p[Px(i,j-36)+1]-mixed["@header"].Shape[t++]);
-  bool collection=err<25*t;
+  // Require the bright category icons absent from the dark Abyss background.
+  int toolbarBright=0;
+  if(err<25*t)for(int v=22;v<188;v+=3)for(int u=45;u<595;u+=3)if(p[Px(u,v)+1]>120)toolbarBright++;
+  bool collection=toolbarBright>=200;
   double step=0;
   int Tier(double cx,double cy){
    double scale=step/52.5;

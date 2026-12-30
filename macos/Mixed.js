@@ -56,7 +56,10 @@ function mixedPage(p,w,h,icons){
  let err=0,t=0
  for(const j of [54,65,73,82,94,105,117,129,135,156,169,179,191,201,222])
   for(let i=44;i<594;i+=7)err+=Math.abs(p[px(i,j-36)+1]-icons['@header'][2][t++])
- let size,step;const collection=err/t<25
+ // The dark Abyss background also matches the toolbar average. Require bright category icons.
+ let bright=0
+ if(err/t<25)for(let v=22;v<188;v+=3)for(let u=45;u<595;u+=3)if(p[px(u,v)+1]>120)bright++
+ let size,step;const collection=bright>=200
  // Compare the visible upper part, excluding stack text and the price strip.
  function orb(cx,cy){
   let best=size===24?20:27,id=null

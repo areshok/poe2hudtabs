@@ -231,10 +231,10 @@ partial class Scanner {
   if(z<.86||!rune&&layout!=layouts[4]&&layout!=layouts[5])return Digits(x,y,z);
   int? value=null;double high=0;
   bool essence=layout==layouts[5];
-  for(int dx=essence?2:-2;dx<=(essence?4:0);dx++)
-   for(int dy=essence?1:-3;dy<=(essence?5:1);dy+=2){
+  for(int dx=-2;dx<=(essence?4:0);dx++)
+   for(int dy=-3;dy<=(essence?5:1);dy+=essence?1:2){
     var v=Digits(x+dx*z,y+dy*z,z,true,rune);
-    if(v.HasValue&&confidence>high){value=v;high=confidence;}
+    double rank=confidence+(essence?.06*v.ToString().Length:0);if(v.HasValue&&rank>high){value=v;high=rank;}
    }
   return value;
  }
@@ -353,22 +353,56 @@ partial class Scanner {
   }
   return result;
  }
+ // Fit socket edges independently of the number of tab rows and the items owned.
+ (Layout layout,Fit fit) SocketGrid(){
+  Layout found=null;Fit fit=null;
+  double best=.63;
+  foreach(var layout in layouts.Take(7)){
+   var slots=layout.Slots.Where(s=>s.Id!="pad").Take(layout==layouts[1]?15:100).ToArray();
+   foreach(double z in new[]{height/1080.0,1.0}.Distinct()){
+    if(z<.65||z>2)continue;
+    int radius=Round((layout==layouts[5]?25:28)*z);
+    var offsets=slots.Select(s=>(x:Round(s.X*z),y:Round(s.Y*z))).ToArray();
+    int top=Math.Max(-50,radius+2-offsets.Min(s=>s.y)),bottom=Math.Min(Round(320*z),height-radius-2-offsets.Max(s=>s.y));
+    int left=Math.Max(-20,radius+2-offsets.Min(s=>s.x)),right=Math.Min(Round(80*z),width-radius-2-offsets.Max(s=>s.x));
+    bool Edge(int k,int d)=>pixels[k+d]<38&&pixels[k]-pixels[k+d]>32;
+    bool Near(int k,int d)=>Edge(k,d)||Edge(k-d,d)||Edge(k+d,d);
+    for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
+     int hits=0;
+     for(int i=0;i<offsets.Length;i++){
+      var pt=offsets[i];
+      int k=((pt.y+y)*width+pt.x+x)*4+1;
+      if(Near(k-radius*4,4))hits++;
+      if(Near(k-radius*4*width,4*width))hits++;
+      if(hits+2*(offsets.Length-i-1)<=best*2*offsets.Length)break;
+     }
+     double score=hits/(2.0*offsets.Length);
+     if(score<=best)continue;
+     var candidate=new Fit(x,y,z,0);
+     if(!HasGrid(pixels,width,height,layout,candidate))continue;
+     best=score;fit=candidate;found=layout;
+    }
+   }
+  }
+  return (found,fit);
+ }
  public Stash Detect(byte[] bgra,int w,int h,bool manual=false){
   if(width!=w||height!=h)known.Clear();
   pixels=bgra;width=w;height=h;
   var (page,headerFit)=manual?(-1,(Fit)null):RuneHeader(bgra,w,h);
   bool rune=page>=7;
-  foreach(var layout in rune?new[]{layouts[page]}:layouts.Take(7)){
-   var f=rune?headerFit:manual?StandardGrid():Find(layout);
+  var (grid,sockets)=manual||rune?((Layout)null,(Fit)null):SocketGrid();
+  foreach(var layout in rune?new[]{layouts[page]}:grid!=null?new[]{grid}:layouts.Take(7)){
+   var f=grid!=null?sockets:rune?headerFit:manual?StandardGrid():Find(layout);
    if(f==null)continue;
 
    bool ritual=layout==layouts[4],extra=layout==layouts[3]||ritual||layout==layouts[5]||layout==layouts[6];
-   bool aligned=rune||manual||ritual||(layout==layouts[0]&&LooksLikeCurrency(f));
+   bool aligned=grid!=null||rune||manual||ritual||(layout==layouts[0]&&LooksLikeCurrency(f));
    if(!aligned&&f.Error>(layout==layouts[0]?26:24))continue;
    var errors=rune?new double[layout.Slots.Length]:layout.Slots.Select(s=>Score(s,f.X,f.Y,f.Z,1)).ToArray();
 
    if(!aligned&&layout.Slots.Where((s,i)=>s.Id!="empty"&&s.Id!="?"&&s.Id!="pad"&&errors[i]<26).Count()<layout.Minimum)continue;
-   if(!rune&&!ritual&&layout!=layouts[0]&&layout.Slots.Where((s,i)=>s.Id=="pad"&&errors[i]<25).Count()<7)continue;
+   if(grid==null&&!rune&&!ritual&&layout!=layouts[0]&&layout.Slots.Where((s,i)=>s.Id=="pad"&&errors[i]<25).Count()<7)continue;
    if(!manual){
     if(!HasGrid(bgra,w,h,layout,f)){known.Remove(layout);continue;}
     known[layout]=f;
